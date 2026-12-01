@@ -48,6 +48,7 @@ Route::middleware(['auth', 'rol:musico'])->prefix('musico')->name('musico.')->gr
 
     Route::middleware('perfil')->group(function () {
         Route::get('/panel', [Musico\PanelController::class, 'index'])->name('panel');
+        Route::get('/locales', [Musico\LocalesController::class, 'index'])->name('locales');
 
         Route::get('/servicios', [Musico\ServicioController::class, 'index'])->name('servicios.index');
         Route::get('/servicios/crear', [Musico\ServicioController::class, 'create'])->name('servicios.create');

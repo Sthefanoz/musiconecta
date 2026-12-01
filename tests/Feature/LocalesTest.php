@@ -171,6 +171,58 @@ class LocalesTest extends TestCase
         $this->assertStringContainsString('95 %', $r['conclusion']);
     }
 
+    public function test_comparativa_entre_locales(): void
+    {
+        $yo = $this->musico('Yo', 'Música andina');
+        $salsero = $this->musico('Salsero', 'Salsa');
+        $peña = Local::create(['ciudad_id' => $this->quito->id, 'nombre' => 'Peña', 'tipo' => 'Peña', 'direccion' => 'X', 'capacidad' => 100]);
+        $bar = Local::create(['ciudad_id' => $this->quito->id, 'nombre' => 'Bar', 'tipo' => 'Bar', 'direccion' => 'X', 'capacidad' => 200]);
+        $vacio = Local::create(['ciudad_id' => $this->quito->id, 'nombre' => 'Vacío', 'tipo' => 'Bar', 'direccion' => 'X', 'capacidad' => 50]);
+        $svc = app(ContratacionService::class);
+        $tipo = TipoServicio::first()->id;
+
+        $crear = function (Musico $m, Local $l, string $fecha, float $monto, int $asistentes) use ($tipo, $svc) {
+            $s = Servicio::firstOrCreate(['musico_id' => $m->id], ['tipo_servicio_id' => $tipo, 'nombre' => 'S', 'precio_base' => 100, 'duracion_horas' => 1]);
+            $k = Contratacion::create([
+                'cliente_id' => $this->admin->id, 'servicio_id' => $s->id, 'tipo_evento_id' => TipoEvento::first()->id, 'ciudad_id' => $this->quito->id,
+                'local_id' => $l->id, 'asistentes' => $asistentes, 'fecha_evento' => $fecha, 'hora_inicio' => '20:00', 'horas' => 1, 'direccion' => 'X',
+                'monto_total' => $monto, 'comision' => $monto * 0.05, 'estado' => Estado::Realizada,
+            ]);
+            $svc->repartir($k);
+        };
+
+        $crear($yo, $peña, '2026-09-10', 100, 95);       // peña: 3 contrataciones, ocupación 95/80/60 → 78,3 %
+        $crear($salsero, $peña, '2026-10-10', 100, 80);
+        $crear($yo, $peña, '2026-10-20', 200, 60);
+        $crear($salsero, $bar, '2026-10-12', 400, 190);  // bar: 1 contratación, 95 %, paga 380
+
+        $r = app(\App\Services\ReporteLocalesService::class)
+            ->comparar($this->quito, Carbon::parse('2026-09-01'), Carbon::parse('2026-10-31'), [], $yo);
+
+        $this->assertSame(['Peña', 'Bar', 'Vacío'], $r['ranking']->pluck('nombre')->all());   // ordenado por actividad, incluye locales sin tocadas
+        $p = $r['ranking']->firstWhere('nombre', 'Peña');
+        $this->assertSame(3, $p['n']);
+        $this->assertEqualsWithDelta(235 / 3, $p['ocupacion'], 0.01);
+        $this->assertEqualsWithDelta(100 / 3, $p['llenos'], 0.01);                            // solo la de 95 %
+        $this->assertEqualsWithDelta((95 + 95 + 190) / 3, $p['pago'], 0.01);
+        $this->assertEqualsWithDelta(200 / 3, $p['mi_genero'], 0.01);                          // 2 de 3 son música andina
+        $this->assertSame(2, $p['mis_tocadas']);
+        $this->assertNull($r['ranking']->firstWhere('nombre', 'Vacío')['ocupacion']);
+        $this->assertSame(['Peña', 'Bar', 'Vacío'], $r['comparados']->pluck('nombre')->all()); // por defecto, los de más actividad
+        $this->assertStringContainsString('<b>Peña</b> es el más activo', $r['conclusion']);
+        $this->assertStringContainsString('<b>Bar</b> es el que más se llena', $r['conclusion']);
+
+        // Elegir solo dos locales; un id de otra ciudad se ignora.
+        $otro = Local::create(['ciudad_id' => Ciudad::where('nombre', 'Cuenca')->value('id'), 'nombre' => 'Lejos', 'tipo' => 'Bar', 'direccion' => 'X', 'capacidad' => 10]);
+        $r2 = app(\App\Services\ReporteLocalesService::class)
+            ->comparar($this->quito, Carbon::parse('2026-09-01'), Carbon::parse('2026-10-31'), [$bar->id, $vacio->id, $otro->id], $yo);
+        $this->assertSame(['Bar', 'Vacío'], $r2['comparados']->pluck('nombre')->all());
+
+        // La página responde y valida el máximo de locales a comparar.
+        $this->actingAs($yo->user)->get('/musico/locales')->assertOk()->assertSee('Lado a lado');
+        $this->get('/musico/locales?'.http_build_query(['locales' => [1, 2, 3, 4, 5, 6]]))->assertSessionHasErrors('locales');
+    }
+
     public function test_asistencia_es_obligatoria_y_no_supera_la_capacidad(): void
     {
         Carbon::setTestNow('2026-11-20 12:00:00');

@@ -30,6 +30,7 @@
                     <a href="{{ route('musico.solicitudes.index') }}" class="{{ $link('', 'musico.solicitudes.*') }}">Solicitudes</a>
                     <a href="{{ route('musico.agenda.index') }}" class="{{ $link('', 'musico.agenda.*') }}">Agenda</a>
                     <a href="{{ route('musico.panel') }}" class="{{ $link('', 'musico.panel') }}">Mi panel</a>
+                    <a href="{{ route('musico.locales') }}" class="{{ $link('', 'musico.locales') }}">Locales</a>
                     <div class="group relative">
                         <button class="text-slate-300 hover:text-white">Mi perfil ▾</button>
                         <div class="invisible absolute right-0 z-20 w-48 pt-2 group-hover:visible">

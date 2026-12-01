@@ -1,0 +1,167 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\EstadoContratacion;
+use App\Models\Ciudad;
+use App\Models\Local;
+use App\Models\Musico;
+use Carbon\CarbonPeriod;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Comparativa entre locales de una ciudad, sobre las contrataciones REALIZADAS del rango:
+ *   actividad = n de contrataciones
+ *   ocupación = asistentes / capacidad × 100   (solo tocadas con asistencia registrada)
+ *   llenos    = % de tocadas con ocupación ≥ 90 %
+ *   pago      = Σ IN_k / n   (ingreso neto por evento, después de la comisión)
+ *   género    = el del músico (género principal) o el de la banda que tocó
+ */
+class ReporteLocalesService
+{
+    public const MAX_COMPARAR = 5;
+
+    public function comparar(Ciudad $ciudad, Carbon $desde, Carbon $hasta, array $localIds = [], ?Musico $musico = null): array
+    {
+        $desde = $desde->copy()->startOfDay();
+        $hasta = $hasta->copy()->endOfDay();
+        $meses = collect(CarbonPeriod::create($desde->copy()->startOfMonth(), '1 month', $hasta->copy()->startOfMonth()))
+            ->map(fn (Carbon $m) => $m->format('Y-m'))->all();
+
+        $filas = $this->filas($ciudad, $desde, $hasta);
+        $mias = $musico
+            ? DB::table('repartos')->where('musico_id', $musico->id)->whereIn('contratacion_id', $filas->pluck('id'))->pluck('contratacion_id')->flip()
+            : collect();
+        $miGeneroId = $musico?->genero_principal_id;
+
+        // Ranking de todos los locales activos de la ciudad (también los que no tuvieron tocadas).
+        $locales = Local::where('ciudad_id', $ciudad->id)->where('activo', true)->orderBy('nombre')->get();
+        $ranking = $locales->map(fn (Local $l) => $this->indicadores($l, $filas->where('local_id', $l->id), $mias, $miGeneroId))
+            ->sortByDesc('n')->values();
+
+        // Locales a comparar: los elegidos (de esta ciudad) o, por defecto, los 4 con más actividad.
+        $elegidos = collect($localIds)->map(fn ($id) => (int) $id)->intersect($locales->pluck('id'))->take(self::MAX_COMPARAR)->values();
+        if ($elegidos->isEmpty()) {
+            $elegidos = $ranking->take(4)->pluck('id');
+        }
+        $comparados = $ranking->whereIn('id', $elegidos)->values();
+
+        // Series por mes (un dataset por local, siempre en el mismo orden → mismo color en todos los gráficos).
+        $porMes = fn (string $metrica) => $comparados->map(fn ($l) => [
+            'local' => $l['nombre'],
+            'valores' => array_map(function ($mes) use ($filas, $l, $metrica) {
+                $x = $filas->where('local_id', $l['id'])->where('mes', $mes);
+                if ($metrica === 'n') {
+                    return $x->count();
+                }
+                $x = $x->whereNotNull('ocupacion');
+
+                return $x->count() ? round($x->avg('ocupacion'), 1) : null;
+            }, $meses),
+        ])->all();
+
+        // Mezcla de géneros (top 5 de los locales comparados + "Otros").
+        $enComparados = $filas->whereIn('local_id', $elegidos);
+        $topGeneros = $enComparados->countBy('genero')->sortDesc()->keys()->take(5)->values();
+        $mezcla = $topGeneros->concat(['Otros'])->map(fn ($g) => [
+            'genero' => $g,
+            'valores' => $comparados->map(function ($l) use ($enComparados, $g, $topGeneros) {
+                $x = $enComparados->where('local_id', $l['id']);
+                $n = $g === 'Otros' ? $x->reject(fn ($f) => $topGeneros->contains($f->genero))->count() : $x->where('genero', $g)->count();
+
+                return $x->count() ? round($n / $x->count() * 100, 1) : 0;
+            })->all(),
+        ])->filter(fn ($s) => array_sum($s['valores']) > 0)->values()->all();
+
+        return [
+            'ciudad' => $ciudad,
+            'meses' => $meses,
+            'ranking' => $ranking,
+            'comparados' => $comparados,
+            'elegidos' => $elegidos->all(),
+            'contrataciones_mes' => $porMes('n'),
+            'ocupacion_mes' => $porMes('ocupacion'),
+            'mezcla' => $mezcla,
+            'conclusion' => $this->conclusion($comparados, $musico),
+        ];
+    }
+
+    private function filas(Ciudad $ciudad, Carbon $desde, Carbon $hasta): Collection
+    {
+        return DB::table('contrataciones as c')
+            ->join('locales as l', 'l.id', '=', 'c.local_id')
+            ->join('servicios as s', 's.id', '=', 'c.servicio_id')
+            ->leftJoin('bandas as b', 'b.id', '=', 's.banda_id')
+            ->leftJoin('musicos as m', 'm.id', '=', 's.musico_id')
+            ->join('generos as g', 'g.id', '=', DB::raw('coalesce(b.genero_id, m.genero_principal_id)'))
+            ->where('c.estado', EstadoContratacion::Realizada->value)
+            ->where('l.ciudad_id', $ciudad->id)
+            ->where('c.fecha_evento', '>=', $desde->toDateString())
+            ->where('c.fecha_evento', '<', $hasta->copy()->addDay()->toDateString())
+            ->select(['c.id', 'c.fecha_evento', 'c.monto_total', 'c.comision', 'c.asistentes', 'l.id as local_id', 'l.capacidad', 'g.id as genero_id', 'g.nombre as genero'])
+            ->get()
+            ->map(function ($f) {
+                $f->mes = substr($f->fecha_evento, 0, 7);
+                $f->neto = (float) $f->monto_total - (float) $f->comision;
+                $f->ocupacion = $f->asistentes !== null && $f->capacidad > 0 ? (int) $f->asistentes / (int) $f->capacidad * 100 : null;
+
+                return $f;
+            });
+    }
+
+    private function indicadores(Local $local, Collection $f, Collection $mias, ?int $miGeneroId): array
+    {
+        $conAsistencia = $f->whereNotNull('ocupacion');
+        $mezcla = $f->countBy('genero')->sortDesc();
+        $delGenero = $miGeneroId ? $f->where('genero_id', $miGeneroId) : collect();
+
+        return [
+            'id' => $local->id,
+            'nombre' => $local->nombre,
+            'tipo' => $local->tipo,
+            'capacidad' => $local->capacidad,
+            'n' => $f->count(),
+            'ocupacion' => $conAsistencia->count() ? $conAsistencia->avg('ocupacion') : null,
+            'asistentes' => $conAsistencia->count() ? $conAsistencia->avg('asistentes') : null,
+            'llenos' => $conAsistencia->count() ? $conAsistencia->filter(fn ($x) => $x->ocupacion >= 90)->count() / $conAsistencia->count() * 100 : null,
+            'pago' => $f->count() ? $f->avg('neto') : null,
+            'genero_dominante' => $mezcla->keys()->first(),
+            'generos' => $mezcla->count(),
+            'mi_genero' => $f->count() ? $delGenero->count() / $f->count() * 100 : null,
+            'mis_tocadas' => $f->filter(fn ($x) => $mias->has($x->id))->count(),
+        ];
+    }
+
+    private function conclusion(Collection $c, ?Musico $musico): string
+    {
+        $conDatos = $c->where('n', '>', 0);
+        if ($conDatos->count() < 2) {
+            return 'Elige al menos dos locales con contrataciones en el período para compararlos.';
+        }
+
+        $activo = $conDatos->sortByDesc('n')->first();
+        $lleno = $conDatos->whereNotNull('ocupacion')->sortByDesc('ocupacion')->first();
+        $paga = $conDatos->sortByDesc('pago')->first();
+
+        $texto = '<b>'.e($activo['nombre']).'</b> es el más activo ('.$activo['n'].' contrataciones)';
+        if ($lleno) {
+            $texto .= ', <b>'.e($lleno['nombre']).'</b> es el que más se llena ('.pct($lleno['ocupacion'], 0).' de ocupación)';
+        }
+        $texto .= ' y <b>'.e($paga['nombre']).'</b> el que mejor paga ('.dinero($paga['pago'], 0).' por evento).';
+
+        if ($musico) {
+            // Para su género: más presencia del género × mejor pago × más ocupación.
+            $mejor = $conDatos->filter(fn ($l) => $l['mi_genero'] > 0)
+                ->sortByDesc(fn ($l) => $l['mi_genero'] / 100 * $l['pago'] * (($l['ocupacion'] ?? 50) / 100))->first();
+            $genero = mb_strtolower($musico->generoPrincipal->nombre);
+            $texto .= $mejor
+                ? ' Para la '.e($genero).', el mejor equilibrio entre presencia del género, pago y público es <b>'.e($mejor['nombre']).'</b> ('.pct($mejor['mi_genero'], 0).' de su música es '.e($genero)
+                    .($mejor['mis_tocadas'] ? ').' : ', y todavía no has tocado ahí).')
+                : ' Ninguno de estos locales contrató '.e($genero).' en el período.';
+        }
+
+        return $texto;
+    }
+}

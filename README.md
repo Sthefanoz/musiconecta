@@ -112,7 +112,9 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | h | Dónde tocar | Géneros tocados por mes en los locales de su ciudad (género del músico o banda), participación de su género en cada local, pago promedio, tendencia y locales recomendados donde aún no ha tocado |
 | i | Éxito de las tocadas | Ocupación = asistentes ÷ capacidad del local × 100. Tus tocadas vs. tu género vs. todos los géneros, por mes y por local; % de llenos (≥ 90 %) y género que más llena cada local |
 
-Cada comparativa termina con una **conclusión en lenguaje natural**. El flujo de contratación (`ContratacionService`) y la disponibilidad (`AgendaService`) generan los datos que el Core analiza.
+Cada comparativa termina con una **conclusión en lenguaje natural**.
+
+**Comparar locales** (`/musico/locales`, `app/Services/ReporteLocalesService.php`): página aparte donde el músico elige una ciudad (Provincia → Ciudad), un rango de fechas y hasta 5 locales para verlos **lado a lado**: contrataciones, ocupación (asistentes ÷ capacidad), asistentes promedio, % de llenos, pago promedio por evento, género que más suena, presencia de su género y veces que tocó ahí. Incluye contrataciones y ocupación por mes, pago por local, mezcla de géneros, ranking de todos los locales de la ciudad y una conclusión (el más activo, el que más se llena, el que mejor paga y el mejor para su género). El flujo de contratación (`ContratacionService`) y la disponibilidad (`AgendaService`) generan los datos que el Core analiza.
 
 ## Arquitectura MVC
 
@@ -143,4 +145,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-29 pruebas / 178 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+30 pruebas / 196 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
