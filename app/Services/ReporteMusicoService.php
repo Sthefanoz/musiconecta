@@ -268,6 +268,8 @@ class ReporteMusicoService
             'estilos' => collect($ingresoEstilo)->map(fn ($v) => round($v, 2)),
             'ranking' => $ranking,
             'faltantes' => $faltantes,
+            // Canciones de su repertorio que nadie pidió en el período (candidatas a renovar).
+            'sin_pedir' => $this->musico->repertorio()->with('genero')->whereNotIn('canciones.id', $pedidas->pluck('id')->unique())->orderBy('titulo')->get(),
             'conclusion' => $conclusion,
         ];
     }
@@ -841,6 +843,222 @@ class ReporteMusicoService
             'horas_respuesta' => $tiempos->isNotEmpty() ? $tiempos->avg() : null,
             'en_24h' => $tiempos->isNotEmpty() ? $tiempos->filter(fn ($h) => $h < 24)->count() / $tiempos->count() * 100 : null,
         ];
+    }
+
+    /**
+     * (n) Clientes que repiten, sobre sus contrataciones realizadas del rango:
+     *   tasa de recontratación = clientes con ≥ 2 contrataciones / clientes × 100
+     *   concentración = ingresos de sus 3 mejores clientes / ingresos totales × 100
+     * Se compara con el mercado de su género y ciudad (pares proveedor–cliente).
+     */
+    public function clientesRecurrentes(): array
+    {
+        $filas = DB::table('repartos as r')
+            ->join('contrataciones as c', 'c.id', '=', 'r.contratacion_id')
+            ->join('users as u', 'u.id', '=', 'c.cliente_id')
+            ->where('r.musico_id', $this->musico->id)
+            ->where('c.estado', EstadoContratacion::Realizada->value)
+            ->where('c.fecha_evento', '>=', $this->desde->toDateString())
+            ->where('c.fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
+            ->select(['c.cliente_id', 'u.name', 'c.fecha_evento', 'r.monto_neto'])
+            ->get();
+
+        $clientes = $filas->groupBy('cliente_id')->map(fn ($g) => [
+            'nombre' => $g->first()->name,
+            'veces' => $g->count(),
+            'ingreso' => $g->sum(fn ($f) => (float) $f->monto_neto),
+            'ultima' => $g->max('fecha_evento'),
+        ])->sortByDesc('ingreso')->values();
+
+        $total = $clientes->sum('ingreso');
+        $repiten = $clientes->where('veces', '>=', 2);
+
+        // Mercado: pares (proveedor, cliente) de su género y ciudad.
+        $pares = DB::table('contrataciones as c')
+            ->join('servicios as s', 's.id', '=', 'c.servicio_id')
+            ->leftJoin('bandas as b', 'b.id', '=', 's.banda_id')
+            ->leftJoin('musicos as m', 'm.id', '=', 's.musico_id')
+            ->where('c.estado', EstadoContratacion::Realizada->value)
+            ->whereRaw('coalesce(b.genero_id, m.genero_principal_id) = ?', [$this->musico->genero_principal_id])
+            ->whereRaw('coalesce(b.ciudad_id, m.ciudad_id) = ?', [$this->musico->ciudad_id])
+            ->where('c.fecha_evento', '>=', $this->desde->toDateString())
+            ->where('c.fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
+            ->selectRaw('s.musico_id, s.banda_id, c.cliente_id, count(*) as n')
+            ->groupBy('s.musico_id', 's.banda_id', 'c.cliente_id')
+            ->get();
+
+        $yo = [
+            'clientes' => $clientes->count(),
+            'tasa' => $clientes->count() ? $repiten->count() / $clientes->count() * 100 : null,
+            'por_cliente' => $clientes->count() ? $filas->count() / $clientes->count() : null,
+            'ingreso_cliente' => $clientes->count() ? $total / $clientes->count() : null,
+            'ingreso_fieles' => $total > 0 ? $repiten->sum('ingreso') / $total * 100 : null,
+            'concentracion' => $total > 0 ? $clientes->take(3)->sum('ingreso') / $total * 100 : null,
+        ];
+        $genero = [
+            'tasa' => $pares->count() ? $pares->where('n', '>=', 2)->count() / $pares->count() * 100 : null,
+            'por_cliente' => $pares->count() ? $pares->sum('n') / $pares->count() : null,
+        ];
+        $distribucion = [
+            '1 vez' => $clientes->where('veces', 1)->count(),
+            '2 veces' => $clientes->where('veces', 2)->count(),
+            '3 veces' => $clientes->where('veces', 3)->count(),
+            '4 o más' => $clientes->where('veces', '>=', 4)->count(),
+        ];
+
+        if ($clientes->isEmpty()) {
+            $conclusion = 'No tienes contrataciones realizadas en este período.';
+        } else {
+            $mejor = $clientes->first();
+            $conclusion = 'El <b>'.pct($yo['tasa'], 0).'</b> de tus clientes te volvió a contratar (tu género, '.pct($genero['tasa'] ?? 0, 0).'). '
+                .'Los clientes que repiten generan el '.pct($yo['ingreso_fieles'], 0).' de tus ingresos; tu mejor cliente es <b>'.e($mejor['nombre']).'</b> ('
+                .$mejor['veces'].' '.($mejor['veces'] === 1 ? 'vez' : 'veces').', '.dinero($mejor['ingreso'], 0).'). ';
+            $conclusion .= $yo['concentracion'] >= 40
+                ? 'Ojo: tus 3 mejores clientes concentran el '.pct($yo['concentracion'], 0).' de tus ingresos; si alguno deja de contratarte, lo notarás.'
+                : 'Tus ingresos están bien repartidos: tus 3 mejores clientes suman el '.pct($yo['concentracion'], 0).'.';
+        }
+
+        return ['yo' => $yo, 'genero' => $genero, 'top' => $clientes->take(5), 'distribucion' => $distribucion, 'conclusion' => $conclusion];
+    }
+
+    /**
+     * (o) Reputación: calificaciones de sus contrataciones realizadas del rango, por servicio, tipo de evento y local;
+     * distribución de estrellas, comparación con su género y relación con la ocupación del local.
+     */
+    public function reputacion(): array
+    {
+        $base = fn () => DB::table('resenas as re')
+            ->join('contrataciones as c', 'c.id', '=', 're.contratacion_id')
+            ->join('servicios as s', 's.id', '=', 'c.servicio_id')
+            ->where('c.estado', EstadoContratacion::Realizada->value)
+            ->where('c.fecha_evento', '>=', $this->desde->toDateString())
+            ->where('c.fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString());
+
+        $mias = $base()
+            ->join('repartos as r', fn ($j) => $j->on('r.contratacion_id', '=', 'c.id')->where('r.musico_id', $this->musico->id))
+            ->join('tipos_servicio as ts', 'ts.id', '=', 's.tipo_servicio_id')
+            ->join('tipos_evento as te', 'te.id', '=', 'c.tipo_evento_id')
+            ->leftJoin('locales as l', 'l.id', '=', 'c.local_id')
+            ->select(['re.puntuacion', 'ts.nombre as servicio', 'te.nombre as evento', 'l.nombre as local', 'c.asistentes', 'l.capacidad'])
+            ->get()
+            ->map(function ($f) {
+                $f->puntuacion = (int) $f->puntuacion;
+                $f->ocupacion = $f->asistentes !== null && $f->capacidad > 0 ? (int) $f->asistentes / (int) $f->capacidad * 100 : null;
+
+                return $f;
+            });
+
+        $promedioGenero = $base()
+            ->leftJoin('bandas as b', 'b.id', '=', 's.banda_id')
+            ->leftJoin('musicos as m', 'm.id', '=', 's.musico_id')
+            ->whereRaw('coalesce(b.genero_id, m.genero_principal_id) = ?', [$this->musico->genero_principal_id])
+            ->whereRaw('coalesce(b.ciudad_id, m.ciudad_id) = ?', [$this->musico->ciudad_id])
+            ->avg('re.puntuacion');
+
+        $agrupar = fn (string $campo, int $minimo = 1) => $mias->whereNotNull($campo)->groupBy($campo)
+            ->map(fn ($g, $k) => ['nombre' => $k, 'promedio' => $g->avg('puntuacion'), 'n' => $g->count()])
+            ->where('n', '>=', $minimo)->sortByDesc('promedio')->values();
+
+        $porServicio = $agrupar('servicio');
+        $porEvento = $agrupar('evento');
+        $porLocal = $agrupar('local', 2);
+        $distribucion = collect([5, 4, 3, 2, 1])->mapWithKeys(fn ($e) => [$e => $mias->where('puntuacion', $e)->count()]);
+        $cinco = $mias->where('puntuacion', 5)->whereNotNull('ocupacion');
+        $menos = $mias->where('puntuacion', '<', 5)->whereNotNull('ocupacion');
+
+        $yo = [
+            'promedio' => $mias->avg('puntuacion'),
+            'n' => $mias->count(),
+            'cinco' => $mias->count() ? $mias->where('puntuacion', 5)->count() / $mias->count() * 100 : null,
+            'ocupacion_cinco' => $cinco->count() ? $cinco->avg('ocupacion') : null,
+            'ocupacion_menos' => $menos->count() ? $menos->avg('ocupacion') : null,
+        ];
+
+        if ($mias->isEmpty()) {
+            $conclusion = 'Todavía no tienes reseñas en este período.';
+        } else {
+            $conclusion = 'Tu calificación es <b>'.number_format($yo['promedio'], 2, ',', '.').' ★</b> con '.$yo['n'].' reseñas (tu género, '
+                .number_format((float) $promedioGenero, 2, ',', '.').' ★). ';
+            if ($porEvento->count() > 1) {
+                $conclusion .= 'Donde mejor te califican es en <b>'.e(mb_strtolower($porEvento->first()['nombre'])).'</b> ('.number_format($porEvento->first()['promedio'], 1, ',', '.')
+                    .' ★) y donde peor, en <b>'.e(mb_strtolower($porEvento->last()['nombre'])).'</b> ('.number_format($porEvento->last()['promedio'], 1, ',', '.').' ★). ';
+            }
+            if ($yo['ocupacion_cinco'] !== null && $yo['ocupacion_menos'] !== null) {
+                $conclusion .= 'Tus tocadas de 5 ★ fueron en locales llenos al '.pct($yo['ocupacion_cinco'], 0).', y las de menos estrellas al '.pct($yo['ocupacion_menos'], 0).': '
+                    .match (true) {
+                        $yo['ocupacion_cinco'] - $yo['ocupacion_menos'] >= 5 => 'un público más grande se traduce en mejores reseñas.',
+                        $yo['ocupacion_menos'] - $yo['ocupacion_cinco'] >= 5 => 'curiosamente, te califican mejor en eventos con menos público.',
+                        default => 'el tamaño del público casi no influye en tus reseñas.',
+                    };
+            }
+        }
+
+        return [
+            'yo' => $yo, 'promedio_genero' => $promedioGenero !== null ? (float) $promedioGenero : null,
+            'distribucion' => $distribucion, 'por_servicio' => $porServicio, 'por_evento' => $porEvento, 'por_local' => $porLocal,
+            'conclusion' => $conclusion,
+        ];
+    }
+
+    /**
+     * (p) Proyección de ingresos de los próximos 3 meses (desde hoy):
+     *   confirmado = su parte de las contrataciones aceptadas o confirmadas de ese mes
+     *   estimado   = ingreso promedio mensual de los últimos 12 meses × índice del mismo mes del año anterior
+     *   por llenar = estimado − confirmado  (≈ tocadas que faltan = por llenar ÷ ingreso promedio por tocada)
+     */
+    public function proyeccion(): array
+    {
+        $inicio = now()->startOfMonth();
+        $historial = DB::table('repartos as r')
+            ->join('contrataciones as c', 'c.id', '=', 'r.contratacion_id')
+            ->where('r.musico_id', $this->musico->id)
+            ->where('c.estado', EstadoContratacion::Realizada->value)
+            ->where('c.fecha_evento', '>=', $inicio->copy()->subMonths(12)->toDateString())
+            ->where('c.fecha_evento', '<', $inicio->toDateString())
+            ->selectRaw('substr(c.fecha_evento, 1, 7) as mes, sum(r.monto_neto) as ingreso, count(*) as n')
+            ->groupBy('mes')->get()->keyBy('mes');
+        $promedioMensual = $historial->sum(fn ($m) => (float) $m->ingreso) / 12;
+        $porTocada = $historial->sum('n') ? $historial->sum(fn ($m) => (float) $m->ingreso) / $historial->sum('n') : 0;
+
+        $futuras = Contratacion::query()->deMusico($this->musico)
+            ->with(['repartos', 'servicio.banda.integrantes', 'servicio.musico'])
+            ->whereIn('estado', [EstadoContratacion::Aceptada->value, EstadoContratacion::Confirmada->value, EstadoContratacion::Solicitada->value])
+            ->where('fecha_evento', '>=', now()->toDateString())
+            ->where('fecha_evento', '<', $inicio->copy()->addMonths(3)->toDateString())
+            ->get();
+
+        $meses = collect(range(0, 2))->map(function ($i) use ($inicio, $historial, $promedioMensual, $porTocada, $futuras) {
+            $mes = $inicio->copy()->addMonths($i);
+            $clave = $mes->format('Y-m');
+            $delMes = $futuras->filter(fn ($c) => $c->fecha_evento->format('Y-m') === $clave);
+            $confirmado = $delMes->filter(fn ($c) => $c->estado !== EstadoContratacion::Solicitada)->sum(fn ($c) => $c->parteDe($this->musico));
+            $pendiente = $delMes->filter(fn ($c) => $c->estado === EstadoContratacion::Solicitada)->sum(fn ($c) => $c->parteDe($this->musico));
+            $anioPasado = $historial->get($mes->copy()->subYear()->format('Y-m'));
+            $indice = $promedioMensual > 0 && $anioPasado ? (float) $anioPasado->ingreso / $promedioMensual : 1.0;
+            $estimado = $promedioMensual * $indice;
+            $porLlenar = max(0, $estimado - $confirmado);
+
+            return [
+                'mes' => $clave,
+                'confirmado' => $confirmado,
+                'pendiente' => $pendiente,
+                'indice' => $indice,
+                'estimado' => $estimado,
+                'por_llenar' => $porLlenar,
+                'tocadas_faltan' => $porTocada > 0 ? (int) ceil($porLlenar / $porTocada) : null,
+                'avance' => $estimado > 0 ? min(100, $confirmado / $estimado * 100) : null,
+            ];
+        });
+
+        $primero = $meses->first();
+        $conclusion = $promedioMensual <= 0
+            ? 'Aún no hay historial suficiente para proyectar tus ingresos.'
+            : 'Para <b>'.mes_corto($primero['mes']).'</b> ya tienes '.dinero($primero['confirmado'], 0).' confirmados de unos '.dinero($primero['estimado'], 0)
+                .' que sueles ganar ese mes (índice '.number_format($primero['indice'], 2, ',', '.').' respecto a tu promedio): te faltan unos <b>'.dinero($primero['por_llenar'], 0).'</b>'
+                .($primero['tocadas_faltan'] ? ', aproximadamente '.$primero['tocadas_faltan'].' tocadas' : '').'. '
+                .'En los próximos 3 meses podrías ganar unos '.dinero($meses->sum('estimado'), 0).' y llevas confirmado el '.pct($meses->sum('estimado') > 0 ? $meses->sum('confirmado') / $meses->sum('estimado') * 100 : 0, 0).'.';
+
+        return ['meses' => $meses, 'promedio_mensual' => $promedioMensual, 'por_tocada' => $porTocada, 'conclusion' => $conclusion];
     }
 
     private function conclusionTocados(Collection $tocados, string $genero, string $ciudad): string

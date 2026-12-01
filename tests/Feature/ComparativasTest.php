@@ -159,6 +159,75 @@ class ComparativasTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_clientes_que_repiten(): void
+    {
+        $yo = $this->musico('Yo');
+        $s = $this->serenata($yo, 100);   // parte de Yo por tocada: 95
+        $otro = User::create(['name' => 'Otro Cliente', 'email' => 'otro@t.test', 'password' => 'password', 'rol' => 'cliente']);
+        foreach (['2026-02-01', '2026-03-01', '2026-04-01'] as $f) {
+            $this->contratacion($s, $f);                                   // el cliente principal repite 3 veces
+        }
+        $this->contratacion($s, '2026-05-01', ['cliente_id' => $otro->id]);  // otro cliente, una vez
+
+        $c = $this->reporte($yo)->clientesRecurrentes();
+
+        $this->assertSame(2, $c['yo']['clientes']);
+        $this->assertEquals(50, $c['yo']['tasa']);                        // 1 de 2 repite
+        $this->assertEquals(2, $c['yo']['por_cliente']);                  // 4 contrataciones / 2 clientes
+        $this->assertEquals(190, $c['yo']['ingreso_cliente']);            // 380 / 2
+        $this->assertEquals(75, $c['yo']['ingreso_fieles']);              // 285 de 380
+        $this->assertSame('Cliente', $c['top']->first()['nombre']);
+        $this->assertSame(['1 vez' => 1, '2 veces' => 0, '3 veces' => 1, '4 o más' => 0], $c['distribucion']);
+    }
+
+    public function test_reputacion(): void
+    {
+        $yo = $this->musico('Yo');
+        $s = $this->serenata($yo, 100);
+        $peña = Local::create(['ciudad_id' => $this->quito->id, 'nombre' => 'Peña', 'tipo' => 'Peña', 'direccion' => 'X', 'capacidad' => 100]);
+        $boda = TipoEvento::where('nombre', 'Boda')->value('id');
+        $this->contratacion($s, '2026-03-01', ['tipo_evento_id' => $boda, 'local_id' => $peña->id, 'asistentes' => 95])->resena()->create(['puntuacion' => 5]);
+        $this->contratacion($s, '2026-03-08', ['tipo_evento_id' => $boda, 'local_id' => $peña->id, 'asistentes' => 85])->resena()->create(['puntuacion' => 5]);
+        $this->contratacion($s, '2026-03-15', ['local_id' => $peña->id, 'asistentes' => 50])->resena()->create(['puntuacion' => 3]);
+
+        $r = $this->reporte($yo)->reputacion();
+
+        $this->assertEqualsWithDelta(13 / 3, $r['yo']['promedio'], 0.001);
+        $this->assertEqualsWithDelta(200 / 3, $r['yo']['cinco'], 0.01);
+        $this->assertEquals(90, $r['yo']['ocupacion_cinco']);
+        $this->assertEquals(50, $r['yo']['ocupacion_menos']);
+        $this->assertSame('Boda', $r['por_evento']->first()['nombre']);
+        $this->assertEquals(5, $r['por_evento']->first()['promedio']);
+        $this->assertSame(2, $r['distribucion'][5]);
+        $this->assertStringContainsString('un público más grande se traduce en mejores reseñas', $r['conclusion']);
+    }
+
+    public function test_proyeccion_de_ingresos(): void
+    {
+        Carbon::setTestNow('2026-12-01 10:00:00');
+        $yo = $this->musico('Yo');
+        $s = $this->serenata($yo, 100);   // parte de Yo por tocada: 95
+        // Historial de los últimos 12 meses: 12 tocadas, 3 de ellas en diciembre del año pasado.
+        foreach (['2025-12-05', '2025-12-12', '2025-12-19', '2026-01-10', '2026-02-10', '2026-03-10', '2026-04-10', '2026-05-10', '2026-06-10',
+            '2026-07-10', '2026-08-10', '2026-09-10'] as $f) {
+            $this->contratacion($s, $f);
+        }
+        // Futuro: una confirmada en diciembre.
+        $this->contratacion($s, '2026-12-20', ['estado' => Estado::Confirmada]);
+
+        $p = $this->reporte($yo)->proyeccion();
+        $dic = $p['meses']->first();
+
+        $this->assertEquals(95, $p['promedio_mensual']);               // 12 × 95 / 12
+        $this->assertSame('2026-12', $dic['mes']);
+        $this->assertEquals(95, $dic['confirmado']);
+        $this->assertEquals(3, $dic['indice']);                         // diciembre pasado: 285 / 95
+        $this->assertEquals(285, $dic['estimado']);
+        $this->assertEquals(190, $dic['por_llenar']);
+        $this->assertSame(2, $dic['tocadas_faltan']);
+        Carbon::setTestNow();
+    }
+
     public function test_mejor_dia_y_horario(): void
     {
         $yo = $this->musico('Yo');

@@ -90,6 +90,9 @@
     <a href="#precios" class="tab">Precios</a>
     <a href="#temporada" class="tab">Temporada</a>
     <a href="#aceptacion" class="tab">Aceptación</a>
+    <a href="#clientes" class="tab">Clientes</a>
+    <a href="#reputacion" class="tab">Reputación</a>
+    <a href="#proyeccion" class="tab">Proyección</a>
 </nav>
 
 <form method="GET" class="mt-6 flex flex-wrap items-end gap-4">
@@ -187,6 +190,15 @@
             </table>
         </div>
     </div>
+    @if ($repertorio['sin_pedir']->isNotEmpty())
+        <div class="mt-4 rounded-lg bg-slate-50 p-4 text-sm">
+            <span class="font-semibold">Canciones de tu repertorio que nadie pidió en el período:</span>
+            @foreach ($repertorio['sin_pedir'] as $cs)
+                <span class="badge ml-1 bg-slate-200 text-slate-700">{{ $cs->titulo }} · {{ $cs->genero->nombre }}</span>
+            @endforeach
+            <span class="block text-xs text-slate-500">Puedes reemplazarlas por las que te piden y no tienes.</span>
+        </div>
+    @endif
     <div class="conclusion">{!! $repertorio['conclusion'] !!}</div>
 </section>
 
@@ -483,5 +495,138 @@
         </div>
     </div>
     <div class="conclusion">{!! $tasa['conclusion'] !!}</div>
+</section>
+
+{{-- 11 · Clientes que repiten --}}
+@php
+    $cfgClientes = [
+        'type' => 'bar',
+        'data' => ['labels' => array_keys($clientes['distribucion']), 'datasets' => [[
+            'label' => 'Clientes', 'data' => array_values($clientes['distribucion']), 'backgroundColor' => ['#cbd5e1', '#a5b4fc', '#818cf8', '#5b4fd8'],
+        ]]],
+        'options' => ['plugins' => ['legend' => ['display' => false]], 'scales' => ['y' => ['beginAtZero' => true, 'ticks' => ['precision' => 0]]]],
+    ];
+    $f1 = fn ($v, $d = 1) => $v === null ? '—' : number_format($v, $d, ',', '.');
+@endphp
+<section id="clientes" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">11 · Clientes que repiten</h2>
+    <p class="subtitulo">Cuántos clientes te vuelven a contratar y cuánto valen, frente a los músicos de tu género en {{ $musico->ciudad->nombre }}.</p>
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Te volvieron a contratar</p><p class="mt-1 text-3xl font-bold">{{ $clientes['yo']['tasa'] !== null ? pct($clientes['yo']['tasa'], 0) : '—' }}</p><p class="mt-1 text-sm text-slate-500">{{ $clientes['genero']['tasa'] !== null ? pct($clientes['genero']['tasa'], 0) : '—' }} en tu género</p></div>
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Contrataciones por cliente</p><p class="mt-1 text-3xl font-bold">{{ $f1($clientes['yo']['por_cliente']) }}</p><p class="mt-1 text-sm text-slate-500">{{ $f1($clientes['genero']['por_cliente']) }} en tu género</p></div>
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Ingreso por cliente</p><p class="mt-1 text-3xl font-bold">{{ $clientes['yo']['ingreso_cliente'] !== null ? dinero($clientes['yo']['ingreso_cliente'], 0) : '—' }}</p><p class="mt-1 text-sm text-slate-500">{{ $clientes['yo']['clientes'] }} clientes distintos</p></div>
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Ingresos de clientes fieles</p><p class="mt-1 text-3xl font-bold">{{ $clientes['yo']['ingreso_fieles'] !== null ? pct($clientes['yo']['ingreso_fieles'], 0) : '—' }}</p><p class="mt-1 text-sm text-slate-500">top 3 = {{ $clientes['yo']['concentracion'] !== null ? pct($clientes['yo']['concentracion'], 0) : '—' }} de tus ingresos</p></div>
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+        <div>
+            <p class="text-slate-500">Clientes según cuántas veces te contrataron</p>
+            <div class="mt-3 h-60"><canvas data-chart="{{ json_encode($cfgClientes) }}"></canvas></div>
+        </div>
+        <div>
+            <p class="text-slate-500">Tus mejores clientes</p>
+            <table class="tabla mt-2">
+                <thead><tr><th>Cliente</th><th class="text-right">Veces</th><th class="text-right">Tu ingreso</th><th class="text-right">Última vez</th></tr></thead>
+                <tbody>
+                @foreach ($clientes['top'] as $cl)
+                    <tr><td class="font-medium">{{ $cl['nombre'] }}</td><td class="text-right">{{ $cl['veces'] }}</td><td class="text-right">{{ dinero($cl['ingreso'], 0) }}</td><td class="text-right">{{ \Illuminate\Support\Carbon::parse($cl['ultima'])->format('d/m/Y') }}</td></tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="conclusion">{!! $clientes['conclusion'] !!}</div>
+</section>
+
+{{-- 12 · Reputación --}}
+@php
+    $cfgEstrellas = [
+        'type' => 'bar',
+        'data' => ['labels' => $reputacion['distribucion']->keys()->map(fn ($e) => $e.' ★')->all(), 'datasets' => [[
+            'label' => 'Reseñas', 'data' => $reputacion['distribucion']->values()->all(), 'backgroundColor' => ['#16a34a', '#84cc16', '#f59e0b', '#f97316', '#dc2626'],
+        ]]],
+        'options' => ['indexAxis' => 'y', 'plugins' => ['legend' => ['display' => false]], 'scales' => ['x' => ['beginAtZero' => true, 'ticks' => ['precision' => 0]]]],
+    ];
+    $estrellas = fn ($v) => $v === null ? '—' : number_format($v, 1, ',', '.').' ★';
+@endphp
+<section id="reputacion" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">12 · Reputación</h2>
+    <p class="subtitulo">Cómo te califican según el servicio, el tipo de evento y el local, y si el tamaño del público influye en tus reseñas.</p>
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Tu calificación</p><p class="mt-1 text-3xl font-bold">{{ $reputacion['yo']['promedio'] !== null ? number_format($reputacion['yo']['promedio'], 2, ',', '.').' ★' : '—' }}</p><p class="mt-1 text-sm text-slate-500">{{ $reputacion['yo']['n'] }} reseñas · tu género {{ $reputacion['promedio_genero'] !== null ? number_format($reputacion['promedio_genero'], 2, ',', '.').' ★' : '—' }}</p></div>
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Reseñas de 5 ★</p><p class="mt-1 text-3xl font-bold">{{ $reputacion['yo']['cinco'] !== null ? pct($reputacion['yo']['cinco'], 0) : '—' }}</p></div>
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Ocupación en tocadas de 5 ★</p><p class="mt-1 text-3xl font-bold text-green-700">{{ $reputacion['yo']['ocupacion_cinco'] !== null ? pct($reputacion['yo']['ocupacion_cinco'], 0) : '—' }}</p></div>
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Ocupación en tocadas de menos ★</p><p class="mt-1 text-3xl font-bold text-amber-700">{{ $reputacion['yo']['ocupacion_menos'] !== null ? pct($reputacion['yo']['ocupacion_menos'], 0) : '—' }}</p></div>
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-3">
+        <div>
+            <p class="text-slate-500">Distribución de estrellas</p>
+            <div class="mt-3 h-56"><canvas data-chart="{{ json_encode($cfgEstrellas) }}"></canvas></div>
+        </div>
+        @foreach ([['Por tipo de evento', $reputacion['por_evento']], ['Por servicio · por local', $reputacion['por_servicio']->concat($reputacion['por_local'])]] as [$titulo, $lista])
+            <div>
+                <p class="text-slate-500">{{ $titulo }}</p>
+                <table class="tabla mt-2">
+                    <tbody>
+                    @foreach ($lista as $x)
+                        <tr>
+                            <td>{{ $x['nombre'] }}</td>
+                            <td class="w-32"><div class="h-2 rounded-full bg-slate-100"><div class="h-2 rounded-full {{ $x['promedio'] >= 4.5 ? 'bg-green-500' : ($x['promedio'] >= 4 ? 'bg-lime-500' : 'bg-amber-500') }}" style="width: {{ $x['promedio'] / 5 * 100 }}%"></div></div></td>
+                            <td class="text-right font-medium whitespace-nowrap">{{ $estrellas($x['promedio']) }} <span class="text-xs font-normal text-slate-400">({{ $x['n'] }})</span></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endforeach
+    </div>
+    <div class="conclusion">{!! $reputacion['conclusion'] !!}</div>
+</section>
+
+{{-- 13 · Proyección de ingresos --}}
+@php
+    $cfgProyeccion = [
+        'type' => 'bar',
+        'data' => [
+            'labels' => $proyeccion['meses']->map(fn ($m) => mes_corto($m['mes']))->all(),
+            'datasets' => [
+                ['label' => 'Confirmado', 'data' => $proyeccion['meses']->map(fn ($m) => round($m['confirmado'], 2))->all(), 'backgroundColor' => '#16a34a', 'stack' => 'a'],
+                ['label' => 'Solicitudes por responder', 'data' => $proyeccion['meses']->map(fn ($m) => round($m['pendiente'], 2))->all(), 'backgroundColor' => '#fbbf24', 'stack' => 'a'],
+                ['label' => 'Por llenar', 'data' => $proyeccion['meses']->map(fn ($m) => round(max(0, $m['por_llenar'] - $m['pendiente']), 2))->all(), 'backgroundColor' => '#e2e8f0', 'stack' => 'a'],
+            ],
+        ],
+        'options' => ['scales' => ['x' => ['stacked' => true], 'y' => ['stacked' => true, 'beginAtZero' => true]]],
+    ];
+@endphp
+<section id="proyeccion" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">13 · Proyección de ingresos</h2>
+    <p class="subtitulo">Próximos 3 meses desde hoy: lo que ya tienes confirmado frente a lo que sueles ganar en esos meses (tu promedio mensual de {{ dinero($proyeccion['promedio_mensual'], 0) }} × el índice del mismo mes del año pasado).</p>
+
+    <div class="mt-4 grid gap-6 lg:grid-cols-5">
+        <div class="lg:col-span-3">
+            <div class="h-64"><canvas data-chart="{{ json_encode($cfgProyeccion) }}" data-money="y"></canvas></div>
+        </div>
+        <div class="lg:col-span-2">
+            <table class="tabla">
+                <thead><tr><th>Mes</th><th class="text-right">Confirmado</th><th class="text-right">Estimado</th><th class="text-right">Te falta</th></tr></thead>
+                <tbody>
+                @foreach ($proyeccion['meses'] as $pm)
+                    <tr>
+                        <td class="font-medium">{{ mes_corto($pm['mes']) }}
+                            <div class="mt-1 h-1.5 w-full rounded-full bg-slate-100"><div class="h-1.5 rounded-full bg-green-500" style="width: {{ $pm['avance'] ?? 0 }}%"></div></div>
+                        </td>
+                        <td class="text-right">{{ dinero($pm['confirmado'], 0) }}</td>
+                        <td class="text-right">{{ dinero($pm['estimado'], 0) }}</td>
+                        <td class="text-right font-semibold">{{ dinero($pm['por_llenar'], 0) }} <span class="block text-xs font-normal text-slate-400">{{ $pm['tocadas_faltan'] !== null ? '≈ '.$pm['tocadas_faltan'].' tocadas' : '' }}</span></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="conclusion">{!! $proyeccion['conclusion'] !!}</div>
 </section>
 @endsection

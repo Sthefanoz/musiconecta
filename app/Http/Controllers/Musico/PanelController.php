@@ -39,6 +39,9 @@ class PanelController extends Controller
             'precios' => $r->precioMercado(),
             'temporada' => $r->temporada(),
             'tasa' => $r->tasaAceptacion(),
+            'clientes' => $r->clientesRecurrentes(),
+            'reputacion' => $r->reputacion(),
+            'proyeccion' => $r->proyeccion(),
         ]);
     }
 }

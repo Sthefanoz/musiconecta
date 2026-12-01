@@ -42,6 +42,9 @@ class DemoSeeder extends Seeder
 
     private array $repertorioCache = [];
 
+    /** Clientes fieles de cada proveedor (índices de $clientes). */
+    private array $fieles = [];
+
     private ContratacionService $svc;
 
     public function run(): void
@@ -73,6 +76,20 @@ class DemoSeeder extends Seeder
                 'telefono' => '09'.mt_rand(10000000, 99999999),
             ]);
         }
+
+        // Más clientes (personas y empresas) para que la recontratación sea realista: se insertan en bloque.
+        $nombres = ['Alejandro', 'Belén', 'Cristian', 'Daniela', 'Emilio', 'Fernanda', 'Gonzalo', 'Helena', 'Ignacio', 'Juliana', 'Kevin', 'Lorena',
+            'Manuel', 'Natalia', 'Óscar', 'Pamela', 'Quintín', 'Rebeca', 'Sebastián', 'Tatiana'];
+        $apellidos = ['Aguirre', 'Bravo', 'Cevallos', 'Duque', 'Espinoza', 'Flores', 'Granda', 'Hidalgo', 'Iturralde', 'Jaramillo', 'León', 'Merino', 'Navas'];
+        $hash = \Illuminate\Support\Facades\Hash::make('password');
+        $filas = [];
+        foreach (range(1, 140) as $i) {
+            $nombre = $nombres[$i % count($nombres)].' '.$apellidos[intdiv($i, count($nombres)) % count($apellidos)];
+            $filas[] = ['name' => $nombre, 'email' => 'cliente'.$i.'@cliente.test', 'password' => $hash, 'rol' => 'cliente',
+                'telefono' => '09'.mt_rand(10000000, 99999999), 'created_at' => now(), 'updated_at' => now()];
+        }
+        User::insert($filas);
+        $this->clientes = [...$this->clientes, ...User::where('email', 'like', 'cliente%@cliente.test')->orderBy('id')->get()->all()];
 
         /* ---------- Canciones (cada una con su estilo) ---------- */
         $lista = [
@@ -530,10 +547,15 @@ class DemoSeeder extends Seeder
     private function realizada(Servicio $servicio, \Carbon\CarbonInterface $fecha, string $evento, float $horas): void
     {
         $monto = $servicio->cotizar($horas);
-        $cliente = $this->clientes[mt_rand(0, count($this->clientes) - 1)];
-
         $ciudadId = $servicio->esDeBanda() ? $servicio->banda->ciudad_id : $servicio->musico->ciudad_id;
         $tocaAndres = $this->andresId && $servicio->participantes()->has($this->andresId);
+
+        // Cliente: cada proveedor tiene unos pocos clientes fieles (más en el caso de Andrés); el resto, cualquiera.
+        $clave = $servicio->esDeBanda() ? 'b'.$servicio->banda_id : 'm'.$servicio->musico_id;
+        $this->fieles[$clave] ??= array_rand($this->clientes, $tocaAndres ? 8 : 4);
+        $cliente = mt_rand(1, 100) <= ($tocaAndres ? 38 : 22)
+            ? $this->clientes[$this->fieles[$clave][array_rand($this->fieles[$clave])]]
+            : $this->clientes[mt_rand(0, count($this->clientes) - 1)];
 
         // Cuándo se pidió y cuánto tardó el músico en responder (Andrés responde más rápido).
         $pedida = $fecha->copy()->subDays(mt_rand(10, 45))->setTime(mt_rand(8, 22), mt_rand(0, 59));
@@ -588,9 +610,11 @@ class DemoSeeder extends Seeder
             $repertorio = $this->repertorioCache[$servicio->id] ??= $this->repertorioOrdenado($servicio);
             if ($repertorio->isNotEmpty()) {
                 $elegidas = [];
-                $cuantas = mt_rand(2, min(5, $repertorio->count()));
+                // Los clientes piden entre las 10 más conocidas: el resto del repertorio queda "sin pedir".
+                $tam = min(10, $repertorio->count());
+                $cuantas = mt_rand(2, min(5, $tam));
                 for ($i = 0; $i < $cuantas * 3 && count($elegidas) < $cuantas; $i++) {
-                    $idx = (int) floor(pow(mt_rand() / mt_getrandmax(), 2) * $repertorio->count());
+                    $idx = (int) floor(pow(mt_rand() / mt_getrandmax(), 2) * $tam);
                     $elegidas[$repertorio[$idx]] = true;
                 }
                 $c->canciones()->attach(array_keys($elegidas));
@@ -605,7 +629,11 @@ class DemoSeeder extends Seeder
         $this->svc->repartir($c);
 
         if (mt_rand(1, 100) <= 70) {
-            $puntos = [5, 5, 5, 5, 4, 4, 4, 3][mt_rand(0, 7)];
+            // La calificación sube cuando el local estuvo lleno y en bodas; baja en eventos corporativos y con poco público.
+            $nota = 4.0 + mt_rand(-80, 80) / 100 + ($tocaAndres ? 0.2 : 0)
+                + ($local && $c->asistentes !== null ? ($c->asistentes / $local->capacidad - 0.75) * 3.2 : 0)
+                + match ($evento) { 'Boda' => 0.25, 'Corporativo' => -0.35, default => 0 };
+            $puntos = (int) max(3, min(5, round($nota)));
             $comentarios = [5 => ['¡Excelente! Todos quedaron encantados.', 'Muy puntuales y profesionales.', 'Superó nuestras expectativas.'],
                 4 => ['Muy buen show, lo recomiendo.', 'Gran repertorio, llegó un poco tarde.'], 3 => ['Cumplió, aunque el sonido pudo ser mejor.']];
             $c->resena()->create(['puntuacion' => $puntos, 'comentario' => $comentarios[$puntos][array_rand($comentarios[$puntos])]]);

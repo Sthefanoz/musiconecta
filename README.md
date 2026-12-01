@@ -106,7 +106,7 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | b | Ingreso neto | IN = M − c·M (c = 5 %); solista 100 %, banda IN·qᵢ/100 (Σqᵢ = 100) |
 | c | Ingresos por mes y servicio | Suma por mes/servicio y variación (Iₘ − Iₘ₋₁)/Iₘ₋₁·100 |
 | d | Solista vs. banda | Total, n_f, P_f = total/n_f, H_f = total/Σhoras |
-| e | Repertorio solicitado | Ingreso del estilo = IN·s_{k,e}/s_k; ranking y canciones que faltan en el repertorio |
+| e | Repertorio solicitado | Ingreso del estilo = IN·s_{k,e}/s_k; ranking, canciones pedidas que faltan en el repertorio y canciones del repertorio que nadie pide |
 | f | Tipo de evento | Cantidad, ingreso, promedio y participación |
 | g | Comparación con su género | Promedio del grupo, diferencia %, posición (% que ganó menos) y percentil 75 |
 | h | Dónde has tocado | Locales de su ciudad donde tocó en el período: veces, aforo, géneros que suenan, % de su género, pago y tendencia; géneros por mes y mezcla por local |
@@ -115,6 +115,9 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | k | Temporada alta y baja | Índice estacional por tipo de evento = contrataciones del mes ÷ promedio mensual (alta ≥ 1,25, baja ≤ 0,75), vs. tu propio índice; meses flojos y oportunidades |
 | l | Tasa de aceptación | Cómo terminan las solicitudes (realizadas, en curso, rechazadas, canceladas, por responder) y tiempo de respuesta (`respondida_en` − `created_at`) vs. tu género; cancelaciones según se responda en menos o más de 24 h |
 | m | Mejor día y horario (página Locales) | Ocupación (asistentes ÷ aforo), tocadas y pago por día de la semana × franja horaria para el género elegido; mejores momentos |
+| n | Clientes que repiten | Tasa de recontratación (clientes con ≥ 2 contrataciones) vs. tu género, contrataciones e ingreso por cliente, % de ingresos de clientes fieles, concentración de los 3 mejores y top 5 |
+| o | Reputación | Calificación promedio vs. tu género, distribución de estrellas, por tipo de evento, servicio y local; ocupación de las tocadas de 5 ★ vs. las de menos |
+| p | Proyección de ingresos | Próximos 3 meses: confirmado (aceptadas/confirmadas) vs. estimado = promedio mensual de 12 meses × índice del mismo mes del año anterior; cuánto falta y ≈ cuántas tocadas |
 
 Cada comparativa termina con una **conclusión en lenguaje natural**.
 
@@ -149,4 +152,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-35 pruebas / 258 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+38 pruebas / 280 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
