@@ -145,4 +145,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-30 pruebas / 221 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+30 pruebas / 224 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.

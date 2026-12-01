@@ -52,6 +52,7 @@
         ['Ocupación con '.$nombreGenero, 'genero_ocupacion', 'pct', true],
         ['Pago con '.$nombreGenero, 'genero_pago', 'dinero', true],
         ['Veces que tocaste ahí', 'mis_tocadas', 'entero', null],
+        ['Dueño', 'dueno_nombre', 'dueno', null],
     ];
     $formato = fn ($v, $f) => $v === null ? '—' : match ($f) {
         'pct' => pct($v, 0), 'match' => $v.'%', 'dinero' => dinero($v, 0), 'entero' => number_format(round($v), 0, ',', '.'), default => $v,
@@ -149,7 +150,17 @@
                 <tr>
                     <td class="text-slate-500">{{ $etiqueta }}</td>
                     @foreach ($c as $l)
-                        <td class="text-right {{ $mejor !== null && $l[$clave] === $mejor ? 'font-bold text-green-600' : '' }}">{{ $formato($l[$clave], $f) }}</td>
+                        @if ($f === 'dueno')
+                            <td class="text-right">
+                                @if ($l['dueno_nombre'])
+                                    <span class="font-medium">{{ $l['dueno_nombre'] }}</span>
+                                    <span class="block text-xs text-slate-500">{{ $l['dueno_telefono'] }}</span>
+                                    <a class="block text-xs text-marca-600 hover:underline" href="mailto:{{ $l['dueno_email'] }}">{{ $l['dueno_email'] }}</a>
+                                @else — @endif
+                            </td>
+                        @else
+                            <td class="text-right {{ $mejor !== null && $l[$clave] === $mejor ? 'font-bold text-green-600' : '' }}">{{ $formato($l[$clave], $f) }}</td>
+                        @endif
                     @endforeach
                 </tr>
             @endforeach
@@ -185,7 +196,7 @@
             <button form="filtros" class="btn btn-primary btn-sm">Comparar seleccionados</button>
         </div>
         <table class="tabla mt-4">
-            <thead><tr><th class="w-10"></th><th class="text-right">Match</th><th>Local</th><th>Tipo</th><th class="text-right">Aforo</th><th class="text-right">Contrat.</th><th class="text-right">Ocupación</th><th class="text-right">Pago prom.</th><th>Género que más suena</th><th class="text-right">% {{ $r['genero']->nombre }}</th></tr></thead>
+            <thead><tr><th class="w-10"></th><th class="text-right">Match</th><th>Local</th><th>Tipo</th><th class="text-right">Aforo</th><th class="text-right">Contrat.</th><th class="text-right">Ocupación</th><th class="text-right">Pago prom.</th><th>Género que más suena</th><th class="text-right">% {{ $r['genero']->nombre }}</th><th>Dueño / contacto</th></tr></thead>
             <tbody>
             @foreach ($r['ranking'] as $l)
                 <tr @class(['bg-marca-50' => in_array($l['id'], $r['elegidos'])])>
@@ -203,6 +214,12 @@
                     <td class="text-right">{{ $formato($l['pago'], 'dinero') }}</td>
                     <td>{{ $l['genero_dominante'] ?? '—' }}</td>
                     <td class="text-right">{{ $formato($l['mi_genero'], 'pct') }}</td>
+                    <td class="whitespace-nowrap">
+                        @if ($l['dueno_nombre'])
+                            {{ $l['dueno_nombre'] }}
+                            <span class="block text-xs text-slate-500">{{ $l['dueno_telefono'] }} · <a class="text-marca-600 hover:underline" href="mailto:{{ $l['dueno_email'] }}">{{ $l['dueno_email'] }}</a></span>
+                        @else <span class="text-slate-400">—</span> @endif
+                    </td>
                 </tr>
             @endforeach
             </tbody>

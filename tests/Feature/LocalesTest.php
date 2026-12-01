@@ -242,7 +242,10 @@ class LocalesTest extends TestCase
         $this->assertStringContainsString('Para la salsa, donde más se toca es <b>Bar</b>', $r3['conclusion']);
 
         // La página responde con el selector de género y valida el máximo de locales a comparar.
-        $this->actingAs($yo->user)->get('/musico/locales?genero_id='.$salsa->id)->assertOk()->assertSee('Contrataciones de salsa');
+        $bar->update(['dueno_nombre' => 'Rocío Benalcázar', 'dueno_telefono' => '0991234567', 'dueno_email' => 'rocio@bar.test']);
+        $this->actingAs($yo->user)->get('/musico/locales?genero_id='.$salsa->id)->assertOk()
+            ->assertSee('Contrataciones de salsa')
+            ->assertSee('Rocío Benalcázar')->assertSee('0991234567')->assertSee('rocio@bar.test');   // datos del dueño visibles
         $this->actingAs($yo->user)->get('/musico/locales')->assertOk()->assertSee('Lado a lado');
         $this->get('/musico/locales?'.http_build_query(['locales' => [1, 2, 3, 4, 5, 6]]))->assertSessionHasErrors('locales');
     }
