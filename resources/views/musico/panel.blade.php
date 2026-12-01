@@ -93,6 +93,7 @@
     <a href="#clientes" class="tab">Clientes</a>
     <a href="#reputacion" class="tab">Reputación</a>
     <a href="#proyeccion" class="tab">Proyección</a>
+    <a href="#demanda" class="tab">Demanda perdida</a>
 </nav>
 
 <form method="GET" class="mt-6 flex flex-wrap items-end gap-4">
@@ -628,5 +629,121 @@
         </div>
     </div>
     <div class="conclusion">{!! $proyeccion['conclusion'] !!}</div>
+</section>
+
+{{-- 14 · Demanda no atendida y precio dinámico --}}
+@php
+    $dn = $demanda;
+    $cfgSaturacion = [
+        'type' => 'bar',
+        'data' => [
+            'labels' => $dn['dias']->pluck('dia')->all(),
+            'datasets' => [
+                ['label' => 'Realizadas', 'data' => $dn['dias']->pluck('realizadas')->all(), 'backgroundColor' => '#5b4fd8', 'stack' => 'a', 'yAxisID' => 'y'],
+                ['label' => 'Pedidos perdidos', 'data' => $dn['dias']->pluck('perdidas')->all(), 'backgroundColor' => '#f87171', 'stack' => 'a', 'yAxisID' => 'y'],
+                ['label' => 'Saturación (%)', 'data' => $dn['dias']->map(fn ($d) => round($d['saturacion'], 1))->all(), 'type' => 'line', 'borderColor' => '#f59e0b', 'backgroundColor' => '#f59e0b', 'tension' => 0.3, 'yAxisID' => 'y1'],
+            ],
+        ],
+        'options' => ['scales' => [
+            'x' => ['stacked' => true],
+            'y' => ['stacked' => true, 'beginAtZero' => true, 'ticks' => ['precision' => 0]],
+            'y1' => ['beginAtZero' => true, 'max' => 100, 'position' => 'right', 'grid' => ['drawOnChartArea' => false]],
+        ]],
+    ];
+    $cfgPerdidasMes = [
+        'type' => 'bar',
+        'data' => ['labels' => array_map('mes_corto', $dn['meses']), 'datasets' => [
+            ['label' => 'Realizadas', 'data' => $dn['por_mes']['realizadas'], 'backgroundColor' => '#c7d2fe'],
+            ['label' => 'Pedidos perdidos', 'data' => $dn['por_mes']['perdidas'], 'backgroundColor' => '#f87171'],
+        ]],
+        'options' => ['scales' => ['y' => ['beginAtZero' => true, 'ticks' => ['precision' => 0]]]],
+    ];
+    $colorMult = fn ($m) => $m > 1 ? 'bg-green-100 text-green-800' : ($m < 1 ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600');
+@endphp
+<section id="demanda" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">14 · Demanda no atendida y precio dinámico</h2>
+    <p class="subtitulo">Clientes que quisieron contratarte en fechas en las que ya estabas ocupado (registrado cuando intentan solicitar o dejan su interés). Con esa demanda se calcula qué tan saturado está cada día y cuánto podrías cobrar.</p>
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Pedidos que no pudiste atender</p><p class="mt-1 text-3xl font-bold">{{ $dn['resumen']['n'] }}</p><p class="mt-1 text-sm text-slate-500">{{ $dn['resumen']['por_contratacion'] }} por otra tocada · {{ $dn['resumen']['por_bloqueo'] }} por bloqueo</p></div>
+        <div class="rounded-xl border border-red-200 bg-red-50 p-5"><p class="text-sm text-red-700">Ingreso que dejaste de ganar</p><p class="mt-1 text-3xl font-bold text-red-700">{{ dinero($dn['resumen']['perdido'], 0) }}</p><p class="mt-1 text-sm text-red-700">{{ $dn['resumen']['relativo'] !== null ? pct($dn['resumen']['relativo'], 0).' de lo que ganaste' : '' }}</p></div>
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Día más saturado</p><p class="mt-1 text-3xl font-bold">{{ $dn['dia_alto']['dia'] }}</p><p class="mt-1 text-sm text-slate-500">{{ pct($dn['dia_alto']['saturacion'], 0) }} de pedidos sin atender</p></div>
+        <div class="rounded-xl border border-slate-200 p-5"><p class="text-sm text-slate-500">Costo de oportunidad</p><p class="mt-1 text-3xl font-bold">{{ $dn['resumen']['mejores'] }}</p><p class="mt-1 text-sm text-slate-500">pedidos mejor pagados que lo que tenías (+{{ dinero($dn['resumen']['diferencia_mejores'], 0) }})</p></div>
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+        <div>
+            <p class="text-slate-500">Saturación por día de la semana</p>
+            <div class="mt-3 h-64"><canvas data-chart="{{ json_encode($cfgSaturacion) }}"></canvas></div>
+        </div>
+        <div>
+            <p class="text-slate-500">Realizadas vs. pedidos perdidos por mes</p>
+            <div class="mt-3 h-64"><canvas data-chart="{{ json_encode($cfgPerdidasMes) }}"></canvas></div>
+        </div>
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-5">
+        <div class="lg:col-span-3">
+            <p class="font-semibold">Precio dinámico sugerido</p>
+            <table class="tabla mt-2">
+                <thead>
+                    <tr><th>Día</th><th class="text-right">Realizadas</th><th class="text-right">Perdidos</th><th class="text-right">Saturación</th><th class="text-right">Ajuste</th></tr>
+                </thead>
+                <tbody>
+                @foreach ($dn['dias'] as $d)
+                    <tr>
+                        <td class="font-medium">{{ $d['dia'] }}</td>
+                        <td class="text-right">{{ $d['realizadas'] }}</td>
+                        <td class="text-right">{{ $d['perdidas'] }}</td>
+                        <td class="text-right">{{ pct($d['saturacion'], 0) }}</td>
+                        <td class="text-right"><span class="badge {{ $colorMult($d['multiplicador']) }}">{{ $d['multiplicador'] > 1 ? '+' : '' }}{{ pct(($d['multiplicador'] - 1) * 100, 0) }}</span></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            <table class="tabla mt-4">
+                <thead><tr><th>Servicio</th><th class="text-right">Precio actual</th><th class="text-right">{{ $dn['dia_alto']['dia'] }}</th><th class="text-right">{{ $dn['dia_bajo']['dia'] }}</th></tr></thead>
+                <tbody>
+                @foreach ($dn['precios'] as $p)
+                    <tr>
+                        <td class="font-medium">{{ $p['servicio'] }} <span class="text-xs text-slate-400">· {{ $p['forma'] }}</span></td>
+                        <td class="text-right">{{ dinero($p['base'], 0) }}</td>
+                        <td class="text-right font-semibold text-green-700">{{ dinero($p['alto'], 0) }}</td>
+                        <td class="text-right {{ $p['bajo'] < $p['base'] ? 'text-sky-700' : '' }}">{{ dinero($p['bajo'], 0) }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            <p class="mt-2 text-xs text-slate-400">Ajuste = 1 + saturación × 0,6 (máx. +30 %) si hay al menos 10 pedidos ese día; −10 % (promoción) en días con menos de la mitad de tus tocadas promedio.</p>
+        </div>
+        <div class="lg:col-span-2 space-y-4">
+            <div>
+                <p class="font-semibold">Próximas fechas calientes libres</p>
+                <p class="text-xs text-slate-500">Días de alta demanda que aún tienes libres por la noche · {{ $dn['principal'] }}</p>
+                <ul class="mt-2 space-y-1 text-sm">
+                    @forelse ($dn['calientes'] as $cal)
+                        <li class="flex items-center justify-between rounded-lg bg-green-50 px-3 py-2">
+                            <span>{{ ucfirst($cal['fecha']->translatedFormat('l d/m')) }}</span>
+                            <span class="font-semibold text-green-700">{{ $cal['precio'] !== null ? dinero($cal['precio'], 0) : '' }} <span class="text-xs font-normal">(+{{ pct(($cal['multiplicador'] - 1) * 100, 0) }})</span></span>
+                        </li>
+                    @empty
+                        <li class="text-slate-500">No hay fechas calientes libres en los próximos 60 días.</li>
+                    @endforelse
+                </ul>
+            </div>
+            <div>
+                <p class="font-semibold">Últimos pedidos perdidos</p>
+                <ul class="mt-2 space-y-1 text-sm">
+                    @foreach ($dn['ultimas'] as $u)
+                        <li class="rounded-lg bg-slate-50 px-3 py-2">
+                            {{ $u->fecha_evento->format('d/m/Y') }} {{ substr($u->hora_inicio, 0, 5) }} · {{ $u->servicio_nombre }} · <b>{{ dinero($u->mi_parte, 0) }}</b>
+                            <span class="block text-xs text-slate-500">{{ $u->motivo === 'bloqueo' ? 'Tenías el día bloqueado' : 'Estabas tocando'.($u->ocupante_parte !== null ? ' (te dejó '.dinero($u->ocupante_parte, 0).')' : '') }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        </div>
+    </div>
+    <div class="conclusion">{!! $dn['conclusion'] !!}</div>
 </section>
 @endsection

@@ -43,7 +43,9 @@ class ContratacionService
 
         $disp = $this->agenda->mensajeDisponibilidad($servicio, $inicio, $fin);
         if (! $disp['disponible']) {
-            throw new ReglaNegocioException($disp['mensaje']);
+            // Se guarda como demanda no atendida antes de rechazar la solicitud.
+            $this->agenda->registrarPerdida($servicio, $cliente, $datos);
+            throw new ReglaNegocioException($disp['mensaje'].' Registramos tu interés: el músico verá que lo buscaste para esa fecha.');
         }
 
         // Solo se aceptan canciones del repertorio del proveedor.

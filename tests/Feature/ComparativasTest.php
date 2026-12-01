@@ -228,6 +228,88 @@ class ComparativasTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_registrar_interes_cuando_el_musico_esta_ocupado(): void
+    {
+        Carbon::setTestNow('2026-11-02 12:00:00');
+        $yo = $this->musico('Yo');
+        $s = $this->serenata($yo, 80);
+        $yo->bloqueos()->create(['inicio' => '2026-12-12 00:00:00', 'fin' => '2026-12-12 23:59:59', 'motivo' => 'Viaje']);
+        $datos = ['tipo_evento_id' => TipoEvento::first()->id, 'fecha_evento' => '2026-12-12', 'hora_inicio' => '20:00', 'horas' => 1];
+
+        $this->actingAs($this->cliente)->post("/servicios/{$s->id}/interes", $datos)->assertRedirect('/');
+        $this->post("/servicios/{$s->id}/interes", $datos);   // no se duplica
+
+        $this->assertDatabaseCount('solicitudes_perdidas', 1);
+        $p = \App\Models\SolicitudPerdida::first();
+        $this->assertSame('bloqueo', $p->motivo);
+        $this->assertEquals(80, $p->monto_estimado);
+
+        // Si en realidad está libre, no se registra nada.
+        $this->post("/servicios/{$s->id}/interes", ['fecha_evento' => '2026-12-13'] + $datos)->assertSessionHas('ok');
+        $this->assertDatabaseCount('solicitudes_perdidas', 1);
+        Carbon::setTestNow();
+    }
+
+    public function test_solicitud_rechazada_por_agenda_queda_como_demanda_perdida(): void
+    {
+        Carbon::setTestNow('2026-11-02 12:00:00');
+        $yo = $this->musico('Yo');
+        $s = $this->serenata($yo, 80);
+        $svc = app(ContratacionService::class);
+        $datos = ['tipo_evento_id' => TipoEvento::first()->id, 'ciudad_id' => $this->quito->id, 'fecha_evento' => '2026-12-12', 'hora_inicio' => '20:00', 'horas' => 1, 'direccion' => 'X'];
+        $primera = $svc->solicitar($this->cliente, $s, $datos);
+        $svc->responder($primera, true);   // ocupa la agenda
+
+        $otro = User::create(['name' => 'Otro', 'email' => 'otro@t.test', 'password' => 'password', 'rol' => 'cliente']);
+        try {
+            $svc->solicitar($otro, $s, $datos);
+            $this->fail('Debía rechazarse por agenda ocupada');
+        } catch (\App\Exceptions\ReglaNegocioException) {
+        }
+
+        $p = \App\Models\SolicitudPerdida::first();
+        $this->assertSame('contratacion', $p->motivo);
+        $this->assertSame($primera->id, $p->ocupado_por_contratacion_id);
+        $this->assertSame($otro->id, $p->cliente_id);
+        Carbon::setTestNow();
+    }
+
+    public function test_demanda_no_atendida_y_precio_dinamico(): void
+    {
+        $yo = $this->musico('Yo');
+        $s = $this->serenata($yo, 100);   // su parte neta por tocada: 95
+        $boda = Servicio::create(['musico_id' => $yo->id, 'tipo_servicio_id' => TipoServicio::where('nombre', 'Ceremonia de boda')->value('id'),
+            'nombre' => 'Boda', 'precio_base' => 300, 'duracion_horas' => 2]);
+        $sabados = ['2026-03-07', '2026-03-14', '2026-03-21', '2026-03-28', '2026-04-04', '2026-04-11', '2026-04-18', '2026-04-25'];
+        $ocupantes = [];
+        foreach ($sabados as $f) {
+            $ocupantes[] = $this->contratacion($s, $f);
+        }
+        $this->contratacion($s, '2026-03-10');   // un martes
+        // 4 pedidos perdidos en sábados: 3 de serenata y 1 de boda (mejor pagada que la serenata que tenía).
+        foreach ([[0, $s, 100], [1, $s, 100], [2, $s, 100], [3, $boda, 300]] as [$i, $serv, $monto]) {
+            \App\Models\SolicitudPerdida::create(['servicio_id' => $serv->id, 'fecha_evento' => $sabados[$i], 'hora_inicio' => '20:00', 'horas' => 1,
+                'monto_estimado' => $monto, 'motivo' => 'contratacion', 'ocupado_por_contratacion_id' => $ocupantes[$i]->id]);
+        }
+
+        $d = $this->reporte($yo)->demandaNoAtendida();
+        $sab = $d['dias']->firstWhere('iso', 6);
+
+        $this->assertSame(4, $d['resumen']['n']);
+        $this->assertEquals(3 * 95 + 285, $d['resumen']['perdido']);         // 95 % de cada monto
+        $this->assertSame(8, $sab['realizadas']);
+        $this->assertSame(4, $sab['perdidas']);
+        $this->assertEqualsWithDelta(100 / 3, $sab['saturacion'], 0.01);       // 4 / (8 + 4)
+        $this->assertEquals(1.2, $sab['multiplicador']);                        // 1 + 0,333 × 0,6
+        $this->assertEquals(0.9, $d['dias']->firstWhere('iso', 1)['multiplicador']);  // lunes sin tocadas: promoción
+        $this->assertEquals(1.0, $d['dias']->firstWhere('iso', 2)['multiplicador']);  // martes: 1 tocada ≥ la mitad del promedio (9/7/2)
+        $this->assertSame(1, $d['resumen']['mejores']);                         // la boda (285) > la serenata que tenía (95)
+        $this->assertEquals(190, $d['resumen']['diferencia_mejores']);
+        $this->assertSame('Sábado', $d['dia_alto']['dia']);
+        $this->assertEquals(120, $d['precios']->firstWhere('servicio', 'Serenata')['alto']);
+        $this->assertStringContainsString('sábado', $d['conclusion']);
+    }
+
     public function test_mejor_dia_y_horario(): void
     {
         $yo = $this->musico('Yo');

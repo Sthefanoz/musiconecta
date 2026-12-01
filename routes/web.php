@@ -33,6 +33,7 @@ Route::middleware(['auth', 'perfil'])->group(function () {
         Route::get('/servicios/{servicio}/contratar', [ContratacionController::class, 'create'])->name('contrataciones.create');
         Route::get('/servicios/{servicio}/disponibilidad', [ContratacionController::class, 'disponibilidad'])->name('contrataciones.disponibilidad');
         Route::post('/servicios/{servicio}/contratar', [ContratacionController::class, 'store'])->name('contrataciones.store');
+        Route::post('/servicios/{servicio}/interes', [ContratacionController::class, 'interes'])->name('contrataciones.interes');
         Route::get('/mis-contrataciones', [ContratacionController::class, 'index'])->name('cliente.contrataciones');
         Route::post('/contrataciones/{contratacion}/anticipo', [ContratacionController::class, 'pagarAnticipo'])->name('contrataciones.anticipo');
         Route::post('/contrataciones/{contratacion}/saldo', [ContratacionController::class, 'pagarSaldo'])->name('contrataciones.saldo');

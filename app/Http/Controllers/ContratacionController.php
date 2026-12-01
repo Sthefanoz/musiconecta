@@ -80,6 +80,28 @@ class ContratacionController extends Controller
         ]);
     }
 
+    /**
+     * El músico está ocupado en esa fecha: el cliente deja constancia de su interés (demanda no atendida).
+     * El servidor vuelve a comprobar que realmente estaba ocupado antes de guardarlo.
+     */
+    public function interes(Request $request, Servicio $servicio): RedirectResponse
+    {
+        $datos = $request->validate([
+            'tipo_evento_id' => ['nullable', 'exists:tipos_evento,id'],
+            'fecha_evento' => ['required', 'date', 'after_or_equal:today'],
+            'hora_inicio' => ['required', 'date_format:H:i'],
+            'horas' => ['required', 'numeric', 'min:0.5', 'max:12'],
+        ]);
+
+        $perdida = $this->agenda->registrarPerdida($servicio, $request->user(), $datos);
+        if (! $perdida) {
+            return back()->withInput()->with('ok', 'Buenas noticias: el músico sí está disponible en esa fecha. Ya puedes enviar tu solicitud.');
+        }
+
+        return redirect()->route('home')->with('ok', 'Registramos tu interés en '.$servicio->proveedorNombre().' para el '
+            .Carbon::parse($datos['fecha_evento'])->format('d/m/Y').'. El músico verá que había demanda para esa fecha.');
+    }
+
     public function store(SolicitarContratacionRequest $request, Servicio $servicio): RedirectResponse
     {
         $contratacion = $this->contrataciones->solicitar(

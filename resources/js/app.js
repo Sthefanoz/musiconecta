@@ -59,7 +59,8 @@ function iniciarDisponibilidad() {
     const anticipo = document.getElementById('resumen-anticipo');
     const horasTxt = document.getElementById('resumen-horas');
     const nCanciones = document.getElementById('resumen-canciones');
-    const boton = form.querySelector('button[type=submit]');
+    const boton = form.querySelector('button[type=submit]:not([formaction])');
+    const interes = document.getElementById('bloque-interes');
     let temporizador;
 
     const consultar = async () => {
@@ -81,6 +82,7 @@ function iniciarDisponibilidad() {
             anticipo.textContent = dinero(d.anticipo, 2);
             horasTxt.textContent = horas;
             boton.disabled = !d.disponible;
+            if (interes) interes.classList.toggle('hidden', d.disponible);
         } catch (e) {
             caja.className = 'rounded-xl bg-amber-100 p-4 text-sm text-amber-800';
             caja.textContent = e.message;

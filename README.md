@@ -118,6 +118,7 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | n | Clientes que repiten | Tasa de recontratación (clientes con ≥ 2 contrataciones) vs. tu género, contrataciones e ingreso por cliente, % de ingresos de clientes fieles, concentración de los 3 mejores y top 5 |
 | o | Reputación | Calificación promedio vs. tu género, distribución de estrellas, por tipo de evento, servicio y local; ocupación de las tocadas de 5 ★ vs. las de menos |
 | p | Proyección de ingresos | Próximos 3 meses: confirmado (aceptadas/confirmadas) vs. estimado = promedio mensual de 12 meses × índice del mismo mes del año anterior; cuánto falta y ≈ cuántas tocadas |
+| q | Demanda no atendida y precio dinámico | Dato nuevo `solicitudes_perdidas` (el cliente intenta contratar en una fecha ocupada o pulsa *Registrar mi interés*). Ingreso perdido, saturación por día = perdidos ÷ (realizadas + perdidos), costo de oportunidad (pedidos mejor pagados que lo que ocupaba la agenda) y **precio dinámico**: ajuste = 1 + saturación × 0,6 (máx. +30 %, con ≥ 10 pedidos) o −10 % en días flojos; próximas fechas calientes libres |
 
 Cada comparativa termina con una **conclusión en lenguaje natural**.
 
@@ -142,7 +143,7 @@ database/              Migraciones y seeders
 
 ## Modelo de datos
 
-`users` · `musicos` (con `cedula` única) · `musico_genero` · `bandas` · `banda_musico` (instrumento, porcentaje) · `canciones` · `repertorio` · `servicios` · `contrataciones` · `contratacion_cancion` · `repartos` · `pagos` · `resenas` · `bloqueos_agenda` · `locales` (→ ciudad; las contrataciones tienen `local_id` opcional) · catálogos `generos`, `provincias`, `ciudades` (→ provincia), `tipos_servicio`, `tipos_evento`.
+`users` · `musicos` (con `cedula` única) · `musico_genero` · `bandas` · `banda_musico` (instrumento, porcentaje) · `canciones` · `repertorio` · `servicios` · `contrataciones` · `contratacion_cancion` · `repartos` · `pagos` · `resenas` · `bloqueos_agenda` · `solicitudes_perdidas` (demanda no atendida: servicio, cliente, fecha, monto y qué ocupaba la agenda) · `locales` (→ ciudad; las contrataciones tienen `local_id` opcional) · catálogos `generos`, `provincias`, `ciudades` (→ provincia), `tipos_servicio`, `tipos_evento`.
 
 Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); flujo solicitada → aceptada → confirmada → realizada; la solicitud solo se registra si todos los integrantes están disponibles; los porcentajes de una banda deben sumar 100 %; pagos simulados.
 
@@ -152,4 +153,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-38 pruebas / 280 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+41 pruebas / 303 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.

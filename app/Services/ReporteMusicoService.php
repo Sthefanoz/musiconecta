@@ -7,6 +7,7 @@ use App\Models\Contratacion;
 use App\Models\Local;
 use App\Models\Musico;
 use App\Models\Servicio;
+use App\Models\SolicitudPerdida;
 use Illuminate\Support\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
@@ -1059,6 +1060,141 @@ class ReporteMusicoService
                 .'En los próximos 3 meses podrías ganar unos '.dinero($meses->sum('estimado'), 0).' y llevas confirmado el '.pct($meses->sum('estimado') > 0 ? $meses->sum('confirmado') / $meses->sum('estimado') * 100 : 0, 0).'.';
 
         return ['meses' => $meses, 'promedio_mensual' => $promedioMensual, 'por_tocada' => $porTocada, 'conclusion' => $conclusion];
+    }
+
+    /**
+     * (q) Demanda no atendida y precio dinámico. Usa las solicitudes perdidas (clientes que quisieron contratarlo
+     * en una fecha en la que su agenda estaba ocupada):
+     *   ingreso perdido     = Σ monto estimado × (1 − c) × su porcentaje en el servicio
+     *   saturación (día d)  = perdidas_d / (realizadas_d + perdidas_d) × 100
+     *   costo de oportunidad = perdidas mejor pagadas que la contratación que ocupaba la agenda
+     *   multiplicador (día d) = 1 + min(30 %, saturación × 0,6) si hay ≥ 10 pedidos ese día y saturación ≥ 15 %;
+     *                           0,9 (promoción) si el día tiene menos de la mitad de las tocadas promedio
+     */
+    public function demandaNoAtendida(): array
+    {
+        $bandaIds = $this->musico->bandaIds();
+        $servicios = Servicio::with(['tipo', 'musico', 'banda.integrantes'])
+            ->where(fn ($q) => $q->where('musico_id', $this->musico->id)->when($bandaIds, fn ($w) => $w->orWhereIn('banda_id', $bandaIds)))
+            ->get()->keyBy('id');
+        $miPorcentaje = $servicios->map(fn (Servicio $s) => (float) ($s->participantes()->get($this->musico->id) ?? 0));
+        $comision = (float) config('musiconecta.comision');
+
+        $perdidas = SolicitudPerdida::with(['ocupadoPor.repartos', 'ocupadoPor.servicio.banda.integrantes', 'ocupadoPor.servicio.musico'])
+            ->whereIn('servicio_id', $servicios->keys())
+            ->where('fecha_evento', '>=', $this->desde->toDateString())
+            ->where('fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
+            ->get()
+            ->map(function (SolicitudPerdida $p) use ($miPorcentaje, $comision, $servicios) {
+                $p->mi_parte = (float) $p->monto_estimado * (1 - $comision) * ($miPorcentaje[$p->servicio_id] ?? 0) / 100;
+                $p->dia = $p->fecha_evento->dayOfWeekIso;
+                $p->mes = $p->fecha_evento->format('Y-m');
+                $p->servicio_nombre = $servicios[$p->servicio_id]->nombre;
+                $p->ocupante_parte = $p->ocupadoPor && $p->ocupadoPor->participa($this->musico) ? $p->ocupadoPor->parteDe($this->musico) : null;
+
+                return $p;
+            });
+
+        $realizadas = $this->filas()->map(function ($f) {
+            $f->dia = Carbon::parse($f->fecha_evento)->dayOfWeekIso;
+
+            return $f;
+        });
+
+        // Por día de la semana: saturación y multiplicador de precio sugerido.
+        $promedioDia = $realizadas->count() / 7;
+        $dias = collect(ReporteLocalesService::DIAS)->map(function ($nombre, $d) use ($realizadas, $perdidas, $promedioDia) {
+            $hechas = $realizadas->where('dia', $d)->count();
+            $perd = $perdidas->where('dia', $d)->count();
+            $saturacion = $hechas + $perd > 0 ? $perd / ($hechas + $perd) * 100 : 0;
+            // Solo se sube el precio con evidencia suficiente (≥ 10 pedidos ese día); con poca actividad se sugiere promoción.
+            $multiplicador = match (true) {
+                $hechas + $perd >= 10 && $saturacion >= 15 => 1 + min(0.30, $saturacion / 100 * 0.6),
+                $hechas < $promedioDia / 2 => 0.9,
+                default => 1.0,
+            };
+
+            return [
+                'dia' => $nombre, 'iso' => $d, 'realizadas' => $hechas, 'perdidas' => $perd,
+                'saturacion' => $saturacion, 'multiplicador' => round($multiplicador, 2),
+                'perdido' => $perdidas->where('dia', $d)->sum('mi_parte'),
+            ];
+        })->values();
+
+        // Precio sugerido por servicio en sus días de mayor y menor demanda.
+        $diaAlto = $dias->sortByDesc('multiplicador')->first();
+        $diaBajo = $dias->sortBy('multiplicador')->first();
+        $precios = $servicios->where('activo', true)->map(fn (Servicio $s) => [
+            'servicio' => $s->nombre,
+            'forma' => $s->esDeBanda() ? 'Con '.$s->banda->nombre : 'Solista',
+            'base' => (float) $s->precio_base,
+            'alto' => round((float) $s->precio_base * $diaAlto['multiplicador'] / 5) * 5,
+            'bajo' => round((float) $s->precio_base * $diaBajo['multiplicador'] / 5) * 5,
+        ])->values();
+
+        // Costo de oportunidad: pedidos perdidos mejor pagados que lo que tenía agendado.
+        $conOcupante = $perdidas->filter(fn ($p) => $p->ocupante_parte !== null);
+        $mejores = $conOcupante->filter(fn ($p) => $p->mi_parte > $p->ocupante_parte);
+
+        // Próximas fechas "calientes" (días con multiplicador > 1) que todavía tiene libres por la noche.
+        $calientes = collect();
+        $principal = $servicios->where('activo', true)->where('musico_id', $this->musico->id)->sortByDesc(fn ($s) => $realizadas->where('servicio', $s->tipo->nombre)->count())->first()
+            ?? $servicios->where('activo', true)->first();
+        for ($d = now()->addDay()->startOfDay(); $d->lte(now()->addDays(60)) && $calientes->count() < 6; $d->addDay()) {
+            $mult = $dias->firstWhere('iso', $d->dayOfWeekIso)['multiplicador'];
+            if ($mult > 1 && $this->musico->estaDisponible($d->copy()->setTime(19, 0), $d->copy()->setTime(23, 0))) {
+                $calientes->push([
+                    'fecha' => $d->copy(),
+                    'multiplicador' => $mult,
+                    'precio' => $principal ? round((float) $principal->precio_base * $mult / 5) * 5 : null,
+                ]);
+            }
+        }
+
+        $meses = $this->meses();
+        $porMes = [
+            'realizadas' => array_map(fn ($m) => $realizadas->where('mes', $m)->count(), $meses),
+            'perdidas' => array_map(fn ($m) => $perdidas->where('mes', $m)->count(), $meses),
+        ];
+
+        $ganado = $realizadas->sum('monto_neto');
+        $perdido = $perdidas->sum('mi_parte');
+        $resumen = [
+            'n' => $perdidas->count(),
+            'perdido' => $perdido,
+            'relativo' => $ganado > 0 ? $perdido / $ganado * 100 : null,
+            'por_contratacion' => $perdidas->where('motivo', 'contratacion')->count(),
+            'por_bloqueo' => $perdidas->where('motivo', 'bloqueo')->count(),
+            'perdido_bloqueo' => $perdidas->where('motivo', 'bloqueo')->sum('mi_parte'),
+            'mejores' => $mejores->count(),
+            'con_ocupante' => $conOcupante->count(),
+            'diferencia_mejores' => $mejores->sum(fn ($p) => $p->mi_parte - $p->ocupante_parte),
+        ];
+
+        if ($perdidas->isEmpty()) {
+            $conclusion = 'No registraste demanda no atendida en este período: siempre estuviste disponible cuando te buscaron.';
+        } else {
+            $sat = $dias->sortByDesc('saturacion')->first();
+            $conclusion = 'Te buscaron <b>'.$resumen['n'].' veces</b> cuando ya estabas ocupado: dejaste de ganar unos <b>'.dinero($perdido, 0).'</b> ('
+                .pct($resumen['relativo'] ?? 0, 0).' de lo que ganaste). El <b>'.mb_strtolower($sat['dia']).'</b> es tu día más saturado: no pudiste atender el '
+                .pct($sat['saturacion'], 0).' de los pedidos';
+            $conclusion .= $sat['multiplicador'] > 1
+                ? ', así que podrías cobrar un '.pct(($sat['multiplicador'] - 1) * 100, 0).' más ese día.'
+                : '.';
+            if ($resumen['mejores'] > 0) {
+                $conclusion .= ' En '.$resumen['mejores'].' de '.$resumen['con_ocupante'].' casos el trabajo perdido pagaba más que el que tenías (en total, '
+                    .dinero($resumen['diferencia_mejores'], 0).' más): conviene confirmar las fechas fuertes con anticipo antes de aceptar trabajos pequeños.';
+            }
+            if ($resumen['por_bloqueo'] > 0) {
+                $conclusion .= ' Además, '.$resumen['por_bloqueo'].' pedidos llegaron en días que bloqueaste a mano ('.dinero($resumen['perdido_bloqueo'], 0).').';
+            }
+        }
+
+        return [
+            'resumen' => $resumen, 'dias' => $dias, 'precios' => $precios, 'dia_alto' => $diaAlto, 'dia_bajo' => $diaBajo,
+            'calientes' => $calientes, 'principal' => $principal?->nombre, 'meses' => $meses, 'por_mes' => $porMes,
+            'ultimas' => $perdidas->sortByDesc('fecha_evento')->take(6)->values(), 'conclusion' => $conclusion,
+        ];
     }
 
     private function conclusionTocados(Collection $tocados, string $genero, string $ciudad): string

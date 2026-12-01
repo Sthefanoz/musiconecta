@@ -42,6 +42,7 @@ class PanelController extends Controller
             'clientes' => $r->clientesRecurrentes(),
             'reputacion' => $r->reputacion(),
             'proyeccion' => $r->proyeccion(),
+            'demanda' => $r->demandaNoAtendida(),
         ]);
     }
 }

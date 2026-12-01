@@ -94,6 +94,10 @@
             <tr class="border-b border-slate-100"><td class="py-3">Anticipo ({{ config('musiconecta.anticipo') * 100 }} %) al ser aceptada</td><td class="py-3 text-right" id="resumen-anticipo">{{ dinero($montoDef * config('musiconecta.anticipo'), 2) }}</td></tr>
         </table>
         <button type="submit" class="btn btn-primary mt-5">Enviar solicitud</button>
+        <div id="bloque-interes" class="mt-4 hidden rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+            <p class="text-amber-800">¿No está disponible? Deja constancia de tu interés: el músico verá que había demanda para esta fecha.</p>
+            <button type="submit" formaction="{{ route('contrataciones.interes', $servicio) }}" formnovalidate class="btn btn-light btn-sm mt-3">Registrar mi interés</button>
+        </div>
         <p class="mt-4 text-xs text-slate-500">El músico tiene 48 horas para aceptar o rechazar.</p>
     </div>
 </form>

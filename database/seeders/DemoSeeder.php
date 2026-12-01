@@ -254,6 +254,23 @@ class DemoSeeder extends Seeder
                     $this->realizada($servicio, $this->fechaEnMes($mes), $this->eventoDeTemporada($eventos, $mes->month), (float) $horas[array_rand($horas)]);
                 }
             }
+            // Días que Andrés bloqueó a mano (viajes, descanso) en los que también lo buscaron.
+            foreach (range(1, mt_rand(0, 2)) as $k) {
+                if ($k === 0) {
+                    continue;
+                }
+                $fechaBloqueo = $this->fechaEnMes($mes);
+                \App\Models\SolicitudPerdida::create([
+                    'servicio_id' => $andresSerenata->id,
+                    'cliente_id' => $this->clientes[mt_rand(0, count($this->clientes) - 1)]->id,
+                    'tipo_evento_id' => $this->tiposEvento[['Cumpleaños', 'Aniversario'][mt_rand(0, 1)]],
+                    'fecha_evento' => $fechaBloqueo->toDateString(),
+                    'hora_inicio' => $fechaBloqueo->format('H:i'),
+                    'horas' => 1,
+                    'monto_estimado' => $andresSerenata->precio_base,
+                    'motivo' => 'bloqueo',
+                ]);
+            }
             $mes->addMonth();
         }
 
@@ -512,6 +529,45 @@ class DemoSeeder extends Seeder
         return $candidatos->last()['modelo'];
     }
 
+    /** Servicios de cada proveedor (para generar pedidos perdidos de cualquiera de sus servicios). */
+    private array $serviciosProveedor = [];
+
+    /**
+     * Demanda no atendida: mientras el proveedor tocaba, otro cliente quiso contratarlo a la misma hora.
+     * Es más frecuente viernes, sábado y en diciembre; Andrés es más buscado.
+     */
+    private function quizasPerdida(Servicio $servicio, Contratacion $ocupante, \Carbon\CarbonInterface $fecha, bool $tocaAndres): void
+    {
+        $p = [1 => 4, 2 => 4, 3 => 6, 4 => 9, 5 => 26, 6 => 32, 7 => 12][$fecha->dayOfWeekIso] + ($fecha->month === 12 ? 12 : 0);
+        if (mt_rand(1, 100) > ($tocaAndres ? (int) round($p * 1.5) : $p)) {
+            return;
+        }
+
+        $clave = $servicio->esDeBanda() ? 'b'.$servicio->banda_id : 'm'.$servicio->musico_id;
+        $lista = $this->serviciosProveedor[$clave] ??= Servicio::with('tipo')
+            ->where($servicio->esDeBanda() ? 'banda_id' : 'musico_id', $servicio->esDeBanda() ? $servicio->banda_id : $servicio->musico_id)
+            ->get()->all();
+        $otro = $lista[array_rand($lista)];
+        $evento = match ($otro->tipo->nombre) {
+            'Ceremonia de boda' => 'Boda',
+            'Show en vivo' => ['Bar / restaurante', 'Corporativo'][mt_rand(0, 1)],
+            'Clase particular' => 'Otro',
+            default => ['Cumpleaños', 'Aniversario'][mt_rand(0, 1)],
+        };
+
+        \App\Models\SolicitudPerdida::create([
+            'servicio_id' => $otro->id,
+            'cliente_id' => $this->clientes[mt_rand(0, count($this->clientes) - 1)]->id,
+            'tipo_evento_id' => $this->tiposEvento[$evento],
+            'fecha_evento' => $fecha->toDateString(),
+            'hora_inicio' => $fecha->format('H:i'),
+            'horas' => $otro->duracion_horas,
+            'monto_estimado' => $otro->precio_base,
+            'motivo' => 'contratacion',
+            'ocupado_por_contratacion_id' => $ocupante->id,
+        ]);
+    }
+
     /** Día del mes con más peso para jueves a domingo, y una hora de inicio típica. */
     private function fechaEnMes(\Carbon\CarbonInterface $mes): \Carbon\CarbonInterface
     {
@@ -627,6 +683,7 @@ class DemoSeeder extends Seeder
         ]);
 
         $this->svc->repartir($c);
+        $this->quizasPerdida($servicio, $c, $fecha, $tocaAndres);
 
         if (mt_rand(1, 100) <= 70) {
             // La calificación sube cuando el local estuvo lleno y en bodas; baja en eventos corporativos y con poco público.
