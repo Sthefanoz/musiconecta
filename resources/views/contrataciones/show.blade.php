@@ -20,6 +20,15 @@
                 <div><dt class="text-slate-500">Duración</dt><dd class="font-medium">{{ $c->horas + 0 }} h</dd></div>
                 <div><dt class="text-slate-500">Ciudad</dt><dd class="font-medium">{{ $c->ciudad->nombre }}</dd></div>
                 <div><dt class="text-slate-500">Local</dt><dd class="font-medium">{{ $c->local ? $c->local->nombre.' · '.$c->local->tipo : 'Otro lugar' }}</dd></div>
+                @if ($c->local)
+                    <div><dt class="text-slate-500">Asistencia</dt><dd class="font-medium">
+                        @if ($c->asistentes !== null)
+                            {{ $c->asistentes }} de {{ $c->local->capacidad }} personas ({{ pct($c->ocupacion(), 0) }})
+                        @else
+                            <span class="text-slate-400">Se registra al marcarla como realizada · capacidad {{ $c->local->capacidad }}</span>
+                        @endif
+                    </dd></div>
+                @endif
                 <div class="sm:col-span-2"><dt class="text-slate-500">Dirección</dt><dd class="font-medium">{{ $c->direccion }}</dd></div>
                 <div><dt class="text-slate-500">Cliente</dt><dd class="font-medium">{{ $c->cliente->name }}</dd></div>
                 <div><dt class="text-slate-500">Contacto</dt><dd class="font-medium">{{ $c->cliente->telefono ?? $c->cliente->email }}</dd></div>
@@ -115,7 +124,7 @@
                     </div>
                 @elseif ($c->estado === E::Confirmada)
                     @if ($c->tienePago('saldo'))
-                        <form method="POST" action="{{ route('musico.solicitudes.realizada', $c) }}">@csrf <button class="btn btn-success btn-sm">Marcar como realizada</button></form>
+                        @include('musico._realizada', ['c' => $c, 'texto' => 'Marcar como realizada'])
                     @else
                         <p class="text-sm text-slate-500">Podrás marcarla como realizada cuando el cliente pague el saldo.</p>
                     @endif

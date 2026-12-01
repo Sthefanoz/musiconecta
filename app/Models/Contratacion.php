@@ -16,7 +16,7 @@ class Contratacion extends Model
     protected $table = 'contrataciones';
 
     protected $fillable = [
-        'cliente_id', 'servicio_id', 'tipo_evento_id', 'ciudad_id', 'local_id', 'fecha_evento',
+        'cliente_id', 'servicio_id', 'tipo_evento_id', 'ciudad_id', 'local_id', 'asistentes', 'fecha_evento',
         'hora_inicio', 'horas', 'direccion', 'monto_total', 'comision', 'estado',
     ];
 
@@ -25,6 +25,7 @@ class Contratacion extends Model
         return [
             'fecha_evento' => 'date',
             'horas' => 'float',
+            'asistentes' => 'integer',
             'monto_total' => 'decimal:2',
             'comision' => 'decimal:2',
             'estado' => EstadoContratacion::class,
@@ -94,6 +95,14 @@ class Contratacion extends Model
     public function fin(): Carbon
     {
         return $this->inicio()->addMinutes((int) round($this->horas * 60));
+    }
+
+    /** Ocupación del local en la tocada: asistentes / capacidad × 100 (null si no aplica). */
+    public function ocupacion(): ?float
+    {
+        $capacidad = $this->local?->capacidad;
+
+        return $capacidad && $this->asistentes !== null ? $this->asistentes / $capacidad * 100 : null;
     }
 
     public function ingresoNeto(): float

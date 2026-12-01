@@ -476,6 +476,124 @@ class ReporteMusicoService
         ];
     }
 
+    /**
+     * (i) Éxito de las tocadas: qué tan lleno estuvo el local.
+     *   ocupación_k = asistentes_k / capacidad_local × 100
+     * Se compara la ocupación promedio de sus tocadas con la de su género y la de cada género
+     * en los locales de su ciudad, por mes y por local. "Lleno" = ocupación ≥ 90 %.
+     */
+    public function exitoTocadas(): array
+    {
+        $meses = $this->meses();
+        $miGenero = $this->musico->generoPrincipal;
+        $ciudad = $this->musico->ciudad;
+
+        $filas = DB::table('contrataciones as c')
+            ->join('locales as l', 'l.id', '=', 'c.local_id')
+            ->join('servicios as s', 's.id', '=', 'c.servicio_id')
+            ->leftJoin('bandas as b', 'b.id', '=', 's.banda_id')
+            ->leftJoin('musicos as m', 'm.id', '=', 's.musico_id')
+            ->join('generos as g', 'g.id', '=', DB::raw('coalesce(b.genero_id, m.genero_principal_id)'))
+            ->where('c.estado', EstadoContratacion::Realizada->value)
+            ->where('l.ciudad_id', $ciudad->id)
+            ->whereNotNull('c.asistentes')
+            ->where('l.capacidad', '>', 0)
+            ->where('c.fecha_evento', '>=', $this->desde->toDateString())
+            ->where('c.fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
+            ->select(['c.id', 'c.fecha_evento', 'c.asistentes', 'l.capacidad', 'l.id as local_id', 'l.nombre as local', 'g.id as genero_id', 'g.nombre as genero'])
+            ->get()
+            ->map(function ($f) {
+                $f->mes = substr($f->fecha_evento, 0, 7);
+                $f->asistentes = (int) $f->asistentes;
+                $f->ocupacion = $f->asistentes / (int) $f->capacidad * 100;
+
+                return $f;
+            });
+
+        $mias = DB::table('repartos')->where('musico_id', $this->musico->id)
+            ->whereIn('contratacion_id', $filas->pluck('id'))->pluck('contratacion_id')->flip();
+        $misFilas = $filas->filter(fn ($f) => $mias->has($f->id));
+        $delGenero = $filas->where('genero_id', $miGenero->id);
+
+        $resumen = fn ($g) => [
+            'n' => $g->count(),
+            'ocupacion' => $g->count() ? $g->avg('ocupacion') : null,
+            'asistentes' => $g->count() ? $g->avg('asistentes') : null,
+            'llenos' => $g->count() ? $g->filter(fn ($f) => $f->ocupacion >= 90)->count() / $g->count() * 100 : null,
+        ];
+
+        $yo = $resumen($misFilas);
+        $genero = $resumen($delGenero);
+        $general = $resumen($filas);
+
+        // Ocupación promedio por género (todos los géneros que tocaron en locales de la ciudad).
+        $porGenero = $filas->groupBy('genero')
+            ->map(fn ($g, $nombre) => ['genero' => $nombre, 'es_mio' => $nombre === $miGenero->nombre] + $resumen($g))
+            ->sortByDesc('ocupacion')->values();
+
+        // Evolución mensual: tú vs. tu género vs. todos.
+        $serie = ['yo' => [], 'genero' => [], 'general' => []];
+        foreach ($meses as $mes) {
+            $serie['yo'][] = ($x = $misFilas->where('mes', $mes))->count() ? round($x->avg('ocupacion'), 1) : null;
+            $serie['genero'][] = ($x = $delGenero->where('mes', $mes))->count() ? round($x->avg('ocupacion'), 1) : null;
+            $serie['general'][] = ($x = $filas->where('mes', $mes))->count() ? round($x->avg('ocupacion'), 1) : null;
+        }
+
+        // Por local: qué género lo llena más y cómo te fue a ti.
+        $porLocal = $filas->groupBy('local_id')->map(function ($g) use ($mias, $miGenero) {
+            $mios = $g->filter(fn ($f) => $mias->has($f->id));
+            $candidatos = $g->groupBy('genero')->filter(fn ($x) => $x->count() >= 2);
+            $mejor = ($candidatos->isNotEmpty() ? $candidatos : $g->groupBy('genero'))
+                ->map(fn ($x) => $x->avg('ocupacion'))->sortDesc();
+
+            return [
+                'local' => $g->first()->local,
+                'capacidad' => (int) $g->first()->capacidad,
+                'n' => $g->count(),
+                'ocupacion' => $g->avg('ocupacion'),
+                'ocupacion_genero' => ($x = $g->where('genero_id', $miGenero->id))->count() ? $x->avg('ocupacion') : null,
+                'mis_tocadas' => $mios->count(),
+                'mi_ocupacion' => $mios->count() ? $mios->avg('ocupacion') : null,
+                'mis_asistentes' => $mios->count() ? $mios->avg('asistentes') : null,
+                'mejor_genero' => $mejor->keys()->first(),
+                'mejor_ocupacion' => $mejor->first(),
+            ];
+        })->sortByDesc(fn ($l) => [$l['mis_tocadas'], $l['n']])->values();
+
+        // Conclusión
+        $nombreGenero = mb_strtolower($miGenero->nombre);
+        if ($filas->isEmpty()) {
+            $conclusion = 'Todavía no hay tocadas con asistencia registrada en locales de '.e($ciudad->nombre).' en este período.';
+        } elseif ($misFilas->isEmpty()) {
+            $conclusion = 'Aún no tienes tocadas en locales con asistencia registrada. En '.e($ciudad->nombre).' la '.e($nombreGenero).' llena en promedio el '
+                .pct($genero['ocupacion'] ?? 0, 0).' de los locales; el género que más los llena es <b>'.e($porGenero->first()['genero']).'</b> ('.pct($porGenero->first()['ocupacion'], 0).').';
+        } else {
+            $conclusion = 'Tus tocadas llenan en promedio el <b>'.pct($yo['ocupacion'], 0).'</b> del local ('.round($yo['asistentes']).' personas), frente al '
+                .pct($genero['ocupacion'] ?? 0, 0).' de la '.e($nombreGenero).' y el '.pct($general['ocupacion'], 0).' de todos los géneros en '.e($ciudad->nombre).'. ';
+            $mejorSala = $porLocal->filter(fn ($l) => $l['mis_tocadas'] >= 2)->sortByDesc('mi_ocupacion')->first();
+            if ($mejorSala) {
+                $conclusion .= 'Donde más gente convocas es <b>'.e($mejorSala['local']).'</b> ('.pct($mejorSala['mi_ocupacion'], 0).' de su capacidad). ';
+            }
+            $top = $porGenero->first();
+            $conclusion .= $top['es_mio']
+                ? 'Tu género es el que más llena los locales de la ciudad.'
+                : 'El género que más llena los locales es <b>'.e(mb_strtolower($top['genero'])).'</b> ('.pct($top['ocupacion'], 0).').';
+        }
+
+        return [
+            'meses' => $meses,
+            'yo' => $yo,
+            'genero_resumen' => $genero,
+            'general' => $general,
+            'por_genero' => $porGenero,
+            'serie' => $serie,
+            'por_local' => $porLocal,
+            'genero' => $miGenero->nombre,
+            'ciudad' => $ciudad->nombre,
+            'conclusion' => $conclusion,
+        ];
+    }
+
     /** Percentil por interpolación lineal. */
     public static function percentil(array $valores, float $p): float
     {

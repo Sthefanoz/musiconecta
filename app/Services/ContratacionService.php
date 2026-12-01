@@ -135,17 +135,29 @@ class ContratacionService
     }
 
     /** Marca la contratación como realizada y genera el reparto del pago entre los músicos. */
-    public function marcarRealizada(Contratacion $contratacion): void
+    public function marcarRealizada(Contratacion $contratacion, ?int $asistentes = null): void
     {
-        $contratacion->loadMissing('pagos');
+        $contratacion->loadMissing('pagos', 'local');
         $this->verificarTransicion($contratacion, Estado::Realizada);
 
         if (! $contratacion->tienePago('saldo')) {
             throw new ReglaNegocioException('El cliente aún no paga el saldo.');
         }
 
-        DB::transaction(function () use ($contratacion) {
-            $contratacion->update(['estado' => Estado::Realizada]);
+        // Asistencia: obligatoria si fue en un local registrado, entre 0 y su capacidad.
+        if ($contratacion->local) {
+            if ($asistentes === null) {
+                throw new ReglaNegocioException('Indica cuántas personas asistieron a la tocada en '.$contratacion->local->nombre.'.');
+            }
+            if ($asistentes < 0 || ($contratacion->local->capacidad && $asistentes > $contratacion->local->capacidad)) {
+                throw new ReglaNegocioException('La asistencia debe estar entre 0 y la capacidad del local ('.$contratacion->local->capacidad.' personas).');
+            }
+        } else {
+            $asistentes = null;
+        }
+
+        DB::transaction(function () use ($contratacion, $asistentes) {
+            $contratacion->update(['estado' => Estado::Realizada, 'asistentes' => $asistentes]);
             $this->repartir($contratacion);
         });
     }

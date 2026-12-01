@@ -32,7 +32,7 @@
                             <form method="POST" action="{{ route('musico.solicitudes.aceptar', $c) }}">@csrf <button class="btn btn-primary btn-sm">Aceptar</button></form>
                             <form method="POST" action="{{ route('musico.solicitudes.rechazar', $c) }}">@csrf <button class="btn btn-danger btn-sm">Rechazar</button></form>
                         @elseif ($c->estado === E::Confirmada && $c->esResponsable($musico) && $c->tienePago('saldo'))
-                            <form method="POST" action="{{ route('musico.solicitudes.realizada', $c) }}">@csrf <button class="btn btn-success btn-sm">Marcar realizada</button></form>
+                            @include('musico._realizada', ['c' => $c])
                         @endif
                         <a href="{{ route('contrataciones.show', $c) }}" class="btn btn-light btn-sm">Ver detalle</a>
                     </div>

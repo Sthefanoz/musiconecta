@@ -131,6 +131,69 @@ class LocalesTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_exito_de_tocadas_compara_asistencia_con_capacidad_por_genero(): void
+    {
+        $yo = $this->musico('Yo', 'Música andina');
+        $otro = $this->musico('Otro', 'Música andina');
+        $salsero = $this->musico('Salsero', 'Salsa');
+        $peña = Local::create(['ciudad_id' => $this->quito->id, 'nombre' => 'Peña', 'tipo' => 'Peña', 'direccion' => 'X', 'capacidad' => 100]);
+        $bar = Local::create(['ciudad_id' => $this->quito->id, 'nombre' => 'Bar', 'tipo' => 'Bar', 'direccion' => 'X', 'capacidad' => 200]);
+        $svc = app(ContratacionService::class);
+        $tipo = TipoServicio::first()->id;
+
+        $crear = function (Musico $m, Local $l, string $fecha, int $asistentes) use ($tipo, $svc) {
+            $s = Servicio::firstOrCreate(['musico_id' => $m->id], ['tipo_servicio_id' => $tipo, 'nombre' => 'S', 'precio_base' => 100, 'duracion_horas' => 1]);
+            $k = Contratacion::create([
+                'cliente_id' => $this->admin->id, 'servicio_id' => $s->id, 'tipo_evento_id' => TipoEvento::first()->id, 'ciudad_id' => $this->quito->id,
+                'local_id' => $l->id, 'asistentes' => $asistentes, 'fecha_evento' => $fecha, 'hora_inicio' => '20:00', 'horas' => 1, 'direccion' => 'X',
+                'monto_total' => 100, 'comision' => 5, 'estado' => Estado::Realizada,
+            ]);
+            $svc->repartir($k);
+        };
+
+        $crear($yo, $peña, '2026-09-10', 90);        // 90 %
+        $crear($yo, $peña, '2026-10-10', 100);       // 100 % (lleno)
+        $crear($otro, $peña, '2026-10-12', 50);      // 50 %
+        $crear($salsero, $bar, '2026-10-20', 180);   // 90 %
+        $crear($salsero, $bar, '2026-10-25', 160);   // 80 %
+
+        $r = app(ReporteMusicoService::class)->para($yo, Carbon::parse('2026-09-01'), Carbon::parse('2026-10-31'))->exitoTocadas();
+
+        $this->assertEquals(95, $r['yo']['ocupacion']);                  // (90 + 100) / 2
+        $this->assertEquals(100, $r['yo']['llenos']);                    // las 2 tocadas tuvieron ocupación ≥ 90 %
+        $this->assertEqualsWithDelta(200 / 3, $r['genero_resumen']['llenos'], 0.01); // su género: 90, 100 y 50 → 2 de 3 llenos
+        $this->assertEqualsWithDelta(80, $r['genero_resumen']['ocupacion'], 0.01);   // (90 + 100 + 50) / 3
+        $this->assertEqualsWithDelta(82, $r['general']['ocupacion'], 0.01);          // (90 + 100 + 50 + 90 + 80) / 5
+        $this->assertSame('Salsa', $r['por_genero']->first()['genero']); // 85 % > 80 %
+        $peñaFila = $r['por_local']->firstWhere('local', 'Peña');
+        $this->assertSame(2, $peñaFila['mis_tocadas']);
+        $this->assertEquals(95, $peñaFila['mi_ocupacion']);
+        $this->assertStringContainsString('95 %', $r['conclusion']);
+    }
+
+    public function test_asistencia_es_obligatoria_y_no_supera_la_capacidad(): void
+    {
+        Carbon::setTestNow('2026-11-20 12:00:00');
+        $m = $this->musico('Ana', 'Música andina');
+        $peña = Local::create(['ciudad_id' => $this->quito->id, 'nombre' => 'Peña', 'tipo' => 'Peña', 'direccion' => 'X', 'capacidad' => 80]);
+        $s = Servicio::create(['musico_id' => $m->id, 'tipo_servicio_id' => TipoServicio::first()->id, 'nombre' => 'S', 'precio_base' => 100, 'duracion_horas' => 1]);
+        $k = Contratacion::create([
+            'cliente_id' => $this->admin->id, 'servicio_id' => $s->id, 'tipo_evento_id' => TipoEvento::first()->id, 'ciudad_id' => $this->quito->id,
+            'local_id' => $peña->id, 'fecha_evento' => '2026-11-19', 'hora_inicio' => '20:00', 'horas' => 1, 'direccion' => 'X',
+            'monto_total' => 100, 'comision' => 5, 'estado' => Estado::Confirmada,
+        ]);
+        $k->pagos()->create(['tipo' => 'saldo', 'monto' => 70, 'metodo' => 'tarjeta', 'pagado_en' => now()]);
+
+        $this->actingAs($m->user)->post("/musico/solicitudes/{$k->id}/realizada", ['asistentes' => 81])->assertSessionHasErrors('asistentes');
+        $this->post("/musico/solicitudes/{$k->id}/realizada", ['asistentes' => -1])->assertSessionHasErrors('asistentes');
+        $this->assertSame(Estado::Confirmada, $k->fresh()->estado);
+
+        $this->post("/musico/solicitudes/{$k->id}/realizada", ['asistentes' => 80])->assertSessionHas('ok');
+        $this->assertSame(Estado::Realizada, $k->fresh()->estado);
+        $this->assertEquals(100, $k->fresh()->load('local')->ocupacion());
+        Carbon::setTestNow();
+    }
+
     public function test_donde_tocar_recomienda_locales_con_demanda_de_su_genero_donde_no_ha_tocado(): void
     {
         $yo = $this->musico('Yo', 'Música andina');

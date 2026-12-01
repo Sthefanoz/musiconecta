@@ -52,6 +52,27 @@
         'data' => ['labels' => $locales['mezcla']['locales'], 'datasets' => array_map(fn ($s) => ['label' => $s['genero'], 'data' => $s['valores']], $locales['mezcla']['series'])],
         'options' => ['indexAxis' => 'y', 'scales' => ['x' => ['stacked' => true, 'max' => 100], 'y' => ['stacked' => true]]],
     ];
+    $cfgOcupacionGenero = [
+        'type' => 'bar',
+        'data' => [
+            'labels' => $exito['por_genero']->pluck('genero')->all(),
+            'datasets' => [[
+                'label' => 'Ocupación promedio (%)',
+                'data' => $exito['por_genero']->map(fn ($g) => round($g['ocupacion'], 1))->all(),
+                'backgroundColor' => $exito['por_genero']->map(fn ($g) => $g['es_mio'] ? '#5b4fd8' : '#cbd5e1')->all(),
+            ]],
+        ],
+        'options' => ['indexAxis' => 'y', 'plugins' => ['legend' => ['display' => false]], 'scales' => ['x' => ['beginAtZero' => true, 'max' => 100]]],
+    ];
+    $cfgOcupacionMes = [
+        'type' => 'line',
+        'data' => ['labels' => $etiquetas, 'datasets' => [
+            ['label' => 'Tus tocadas', 'data' => $exito['serie']['yo'], 'borderColor' => '#5b4fd8', 'backgroundColor' => '#5b4fd8', 'tension' => 0.3, 'borderWidth' => 3, 'spanGaps' => true],
+            ['label' => 'Tu género', 'data' => $exito['serie']['genero'], 'borderColor' => '#f59e0b', 'backgroundColor' => '#f59e0b', 'borderDash' => [2, 3], 'pointRadius' => 0, 'tension' => 0.3, 'spanGaps' => true],
+            ['label' => 'Todos los géneros', 'data' => $exito['serie']['general'], 'borderColor' => '#94a3b8', 'backgroundColor' => '#94a3b8', 'borderDash' => [6, 4], 'pointRadius' => 0, 'tension' => 0.3, 'spanGaps' => true],
+        ]],
+        'options' => ['scales' => ['y' => ['beginAtZero' => true, 'max' => 100]]],
+    ];
 @endphp
 
 @section('content')
@@ -65,6 +86,7 @@
     <a href="#eventos" class="tab">Tipo de evento</a>
     <a href="#genero" class="tab">Mi género</a>
     <a href="#locales" class="tab">Dónde tocar</a>
+    <a href="#exito" class="tab">Éxito de tocadas</a>
 </nav>
 
 <form method="GET" class="mt-6 flex flex-wrap items-end gap-4">
@@ -266,5 +288,65 @@
         <p class="mt-2 text-xs text-slate-400">Tendencia: contrataciones de tu género en los últimos 3 meses del período frente a los 3 anteriores.</p>
     @endif
     <div class="conclusion">{!! $locales['conclusion'] !!}</div>
+</section>
+
+{{-- 7 · Éxito de las tocadas --}}
+<section id="exito" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">7 · Éxito de las tocadas</h2>
+    <p class="subtitulo">Cuántas personas asistieron frente a cuántas caben en el local (ocupación = asistentes ÷ capacidad), comparado por género en {{ $exito['ciudad'] }}.</p>
+
+    @if ($exito['general']['n'] > 0)
+        <div class="mt-4 grid gap-4 sm:grid-cols-3">
+            @foreach ([['Tus tocadas', $exito['yo']], ['Tu género · '.$exito['genero'], $exito['genero_resumen']], ['Todos los géneros', $exito['general']]] as [$titulo, $d])
+                <div class="rounded-xl border border-slate-200 p-5">
+                    <p class="text-sm text-slate-500">{{ $titulo }}</p>
+                    <p class="mt-1 text-3xl font-bold">{{ $d['ocupacion'] !== null ? pct($d['ocupacion'], 0) : '—' }}</p>
+                    <p class="mt-1 text-sm">
+                        @if ($d['n'] > 0)
+                            {{ round($d['asistentes']) }} personas en promedio · {{ $d['n'] }} tocadas · {{ pct($d['llenos'], 0) }} con lleno (≥ 90 %)
+                        @else
+                            Sin tocadas con asistencia registrada
+                        @endif
+                    </p>
+                </div>
+            @endforeach
+        </div>
+
+        <div class="mt-6 grid gap-6 lg:grid-cols-2">
+            <div>
+                <p class="text-slate-500">Ocupación promedio por género (tu género resaltado)</p>
+                <div class="mt-3 h-72"><canvas data-chart="{{ json_encode($cfgOcupacionGenero) }}"></canvas></div>
+            </div>
+            <div>
+                <p class="text-slate-500">Ocupación por mes (%)</p>
+                <div class="mt-3 h-72"><canvas data-chart="{{ json_encode($cfgOcupacionMes) }}"></canvas></div>
+            </div>
+        </div>
+
+        <table class="tabla mt-6">
+            <thead><tr><th>Local</th><th class="text-right">Capacidad</th><th class="text-right">Tocadas</th><th class="text-right">Ocupación prom.</th><th class="text-right">Tu género</th><th class="text-right">Tus tocadas</th><th class="text-right">Tu ocupación</th><th>Género que más llena</th></tr></thead>
+            <tbody>
+            @foreach ($exito['por_local'] as $l)
+                <tr>
+                    <td class="font-medium">{{ $l['local'] }}</td>
+                    <td class="text-right">{{ $l['capacidad'] }}</td>
+                    <td class="text-right">{{ $l['n'] }}</td>
+                    <td class="text-right">{{ pct($l['ocupacion'], 0) }}</td>
+                    <td class="text-right">{{ $l['ocupacion_genero'] !== null ? pct($l['ocupacion_genero'], 0) : '—' }}</td>
+                    <td class="text-right">{{ $l['mis_tocadas'] ?: '—' }}</td>
+                    <td class="text-right font-medium">
+                        @if ($l['mi_ocupacion'] !== null)
+                            <span class="{{ $l['mi_ocupacion'] >= $l['ocupacion'] ? 'text-green-600' : 'text-red-600' }}">{{ pct($l['mi_ocupacion'], 0) }}</span>
+                            <span class="text-xs font-normal text-slate-400">({{ round($l['mis_asistentes']) }}/{{ $l['capacidad'] }})</span>
+                        @else — @endif
+                    </td>
+                    <td>{{ $l['mejor_genero'] }} <span class="text-slate-400">· {{ pct($l['mejor_ocupacion'], 0) }}</span></td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        <p class="mt-2 text-xs text-slate-400">Tu ocupación en verde si superas el promedio del local, en rojo si estás por debajo.</p>
+    @endif
+    <div class="conclusion">{!! $exito['conclusion'] !!}</div>
 </section>
 @endsection

@@ -250,7 +250,8 @@ class DemoSeeder extends Seeder
         $c = Contratacion::create([
             'cliente_id' => $maria->id, 'servicio_id' => $andresSerenata->id, 'tipo_evento_id' => $this->tiposEvento['Cumpleaños'],
             'ciudad_id' => $this->ciudades['Quito'], 'fecha_evento' => $this->dia(-1), 'hora_inicio' => '19:30', 'horas' => 1,
-            'direccion' => 'La Carolina, calle Japón', 'monto_total' => 80, 'comision' => 4, 'estado' => Estado::Confirmada,
+            'local_id' => $this->datos('', '', 1, 'Cumpleaños', '', 'Peña Bohemia Quiteña')['local_id'],
+            'direccion' => 'La Ronda, calle Juan de Dios Morales', 'monto_total' => 80, 'comision' => 4, 'estado' => Estado::Confirmada,
         ]);
         $c->canciones()->attach($this->ids(['Vasija de barro', 'Sombras']));
         $c->pagos()->create(['tipo' => 'anticipo', 'monto' => $c->montoAnticipo(), 'metodo' => 'tarjeta', 'pagado_en' => now()->subDays(12)]);
@@ -414,6 +415,23 @@ class DemoSeeder extends Seeder
         }
     }
 
+    /**
+     * Asistentes de una tocada: un local afín al género se llena más (≈ 80 %) que uno que no lo es (≈ 50 %);
+     * diciembre suma público y Andrés convoca un poco más que el promedio. Nunca supera la capacidad.
+     */
+    private function asistencia(Servicio $servicio, Local $local, int $ciudadId, \Carbon\CarbonInterface $fecha): int
+    {
+        $genero = $servicio->esDeBanda() ? $servicio->banda->genero_id : $servicio->musico->genero_principal_id;
+        $afin = collect($this->locales[$ciudadId] ?? [])->first(fn ($l) => $l['modelo']->id === $local->id)['afines'] ?? [];
+
+        $ocupacion = (in_array($genero, $afin, true) ? 0.78 : 0.50) + mt_rand(-20, 18) / 100;
+        $ocupacion += $fecha->month === 12 ? 0.06 : 0;
+        $ocupacion += ($this->andresId && $servicio->participantes()->has($this->andresId)) ? 0.07 : 0;
+        $ocupacion = max(0.15, min(1.0, $ocupacion));
+
+        return (int) round($local->capacidad * $ocupacion);
+    }
+
     /** Elige un local de la ciudad según el tipo de evento, con más peso para los locales afines al género. */
     private function elegirLocal(Servicio $servicio, int $ciudadId, string $evento): ?Local
     {
@@ -459,6 +477,7 @@ class DemoSeeder extends Seeder
             'tipo_evento_id' => $this->tiposEvento[$evento],
             'ciudad_id' => $ciudadId,
             'local_id' => $local?->id,
+            'asistentes' => $local ? $this->asistencia($servicio, $local, $ciudadId, $fecha) : null,
             'fecha_evento' => $fecha->toDateString(),
             'hora_inicio' => $fecha->format('H:i'),
             'horas' => $horas,

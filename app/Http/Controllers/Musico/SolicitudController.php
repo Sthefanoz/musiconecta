@@ -26,7 +26,7 @@ class SolicitudController extends Controller
         $conteoPendientes = (clone $base)->where('estado', Estado::Solicitada->value)->count();
 
         $contrataciones = $base
-            ->with(['cliente', 'servicio.tipo', 'servicio.musico', 'servicio.banda.integrantes', 'tipoEvento', 'repartos', 'pagos'])
+            ->with(['cliente', 'servicio.tipo', 'servicio.musico', 'servicio.banda.integrantes', 'tipoEvento', 'local', 'repartos', 'pagos'])
             ->when($filtro === 'pendientes', fn ($q) => $q->where('estado', Estado::Solicitada->value))
             ->when($filtro === 'confirmadas', fn ($q) => $q->whereIn('estado', [Estado::Aceptada->value, Estado::Confirmada->value]))
             ->when($filtro === 'realizadas', fn ($q) => $q->where('estado', Estado::Realizada->value))
@@ -55,7 +55,20 @@ class SolicitudController extends Controller
     public function realizada(Request $request, Contratacion $contratacion): RedirectResponse
     {
         $this->soloResponsable($request, $contratacion);
-        $this->contrataciones->marcarRealizada($contratacion);
+        // Validación en el servidor: la asistencia no puede ser negativa ni superar la capacidad del local.
+        $capacidad = $contratacion->local?->capacidad;
+        $datos = $request->validate([
+            'asistentes' => array_filter([
+                $contratacion->local_id ? 'required' : 'nullable',
+                'integer', 'min:0',
+                $capacidad ? 'max:'.$capacidad : null,
+            ]),
+        ], [
+            'asistentes.required' => 'Indica cuántas personas asistieron.',
+            'asistentes.max' => 'La asistencia no puede superar la capacidad del local (:max personas).',
+        ]);
+
+        $this->contrataciones->marcarRealizada($contratacion, isset($datos['asistentes']) ? (int) $datos['asistentes'] : null);
 
         return back()->with('ok', 'Contratación marcada como realizada. Se generó el reparto del pago.');
     }

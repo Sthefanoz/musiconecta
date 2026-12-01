@@ -80,7 +80,8 @@ class LocalController extends Controller
             ],
             'tipo' => ['required', Rule::in(Local::TIPOS)],
             'direccion' => ['required', 'string', 'max:255'],
-            'capacidad' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            // Obligatoria: con ella se mide qué tan llena estuvo cada tocada (asistentes / capacidad).
+            'capacidad' => ['required', 'integer', 'min:1', 'max:100000'],
             'activo' => ['nullable', 'boolean'],
             ...Ubicacion::reglas($request),
         ], [

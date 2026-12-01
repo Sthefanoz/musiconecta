@@ -58,7 +58,7 @@ El Core compara a cada músico con **los músicos de su mismo género principal 
 | Módulo (rol administrador) | Ruta | Cómo alimenta al Core |
 |---|---|---|
 | **Músicos** (CRUD + verificación; solo se eliminan si no tienen historial) | `/admin/musicos` | Género principal + ciudad definen el grupo de comparación (comparativa *g*). La cédula identifica a quién se le paga cada reparto. |
-| **Locales** (CRUD, con Provincia → Ciudad) | `/admin/locales` | Cada contratación registra el local donde se tocó: alimenta la comparativa *Dónde tocar* (*h*). |
+| **Locales** (CRUD, con Provincia → Ciudad) | `/admin/locales` | Cada contratación registra el local donde se tocó; su **capacidad** (obligatoria) permite medir la ocupación. Alimenta las comparativas *Dónde tocar* (*h*) y *Éxito de las tocadas* (*i*). |
 | **Canciones** (CRUD) | `/admin/canciones` | El estilo de cada canción reparte el ingreso en la comparativa *Repertorio solicitado* (*e*). Muestra cuántas veces se pidió cada una. |
 | **Ciudades** (CRUD, ligadas a provincia) | `/admin/ciudades` | Segmentan la comparación con el género. |
 | **Catálogos**: géneros, provincias, tipos de servicio, tipos de evento | `/admin/catalogos/{catálogo}` | Agrupan las comparativas *c* (servicio) y *f* (tipo de evento). |
@@ -78,6 +78,8 @@ La **cédula** del músico es el dato sensible del Core: identifica a la persona
 - Debe ser **única** (`Rule::unique('musicos','cedula')`) y la columna tiene índice `UNIQUE` en la base.
 - Se normaliza (sin espacios ni guiones) antes de validar.
 - Se aplica en `Admin\MusicoController` y en el perfil del propio músico (`Musico\PerfilController`).
+
+Otro dato validado en el servidor: la **asistencia** de una tocada (`Musico\SolicitudController` y `ContratacionService::marcarRealizada`). Es obligatoria si la tocada fue en un local registrado y no puede ser negativa ni superar la capacidad del local.
 
 Pruebas: `tests/Feature/AdminTest.php` envía cédulas inválidas directamente al servidor y comprueba que **no se graba nada**.
 
@@ -140,4 +142,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-27 pruebas / 156 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+29 pruebas / 178 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.

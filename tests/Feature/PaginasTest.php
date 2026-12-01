@@ -55,7 +55,11 @@ class PaginasTest extends TestCase
         $ayer = Contratacion::where('cliente_id', $maria->id)->where('estado', Estado::Confirmada->value)
             ->whereDate('fecha_evento', '<', now()->toDateString())->first();
         $this->post("/contrataciones/{$ayer->id}/saldo", ['metodo' => 'tarjeta'])->assertRedirect();
-        $this->actingAs($andres)->post("/musico/solicitudes/{$ayer->id}/realizada")->assertSessionHas('ok');
+        // Fue en un local: hay que indicar la asistencia, y no puede superar la capacidad.
+        $this->actingAs($andres)->post("/musico/solicitudes/{$ayer->id}/realizada")->assertSessionHasErrors('asistentes');
+        $this->post("/musico/solicitudes/{$ayer->id}/realizada", ['asistentes' => $ayer->local->capacidad + 1])->assertSessionHasErrors('asistentes');
+        $this->post("/musico/solicitudes/{$ayer->id}/realizada", ['asistentes' => 100])->assertSessionHas('ok');
+        $this->assertSame(100, $ayer->fresh()->asistentes);
         $this->assertSame(Estado::Realizada, $ayer->fresh()->estado);
         $this->assertSame(1, $ayer->repartos()->count());
 
