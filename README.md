@@ -110,6 +110,7 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | f | Tipo de evento | Cantidad, ingreso, promedio y participación |
 | g | Comparación con su género | Promedio del grupo, diferencia %, posición (% que ganó menos) y percentil 75 |
 | h | Dónde tocar | Géneros tocados por mes en los locales de su ciudad (género del músico o banda), participación de su género en cada local, pago promedio, tendencia y locales recomendados donde aún no ha tocado |
+| i | Éxito de las tocadas | Ocupación = asistentes ÷ capacidad del local × 100. Tus tocadas vs. tu género vs. todos los géneros, por mes y por local; % de llenos (≥ 90 %) y género que más llena cada local |
 
 Cada comparativa termina con una **conclusión en lenguaje natural**. El flujo de contratación (`ContratacionService`) y la disponibilidad (`AgendaService`) generan los datos que el Core analiza.
 
