@@ -189,6 +189,81 @@
         </div>
     </div>
 
+    {{-- Mejor día y horario para el género elegido --}}
+    @php
+        $hz = $r['horarios'];
+        $colorCelda = function ($c) {
+            if ($c['ocupacion'] === null) {
+                return 'background:#f8fafc;color:#94a3b8';
+            }
+            $a = max(0.08, min(0.9, ($c['ocupacion'] - 45) / 55));
+
+            return 'background:rgba(22,163,74,'.round($a, 2).');color:'.($a > 0.5 ? '#fff' : '#0f172a').($c['confiable'] ? '' : ';opacity:.55');
+        };
+        $cfgDias = [
+            'type' => 'bar',
+            'data' => [
+                'labels' => $hz['por_dia']->pluck('dia')->all(),
+                'datasets' => [
+                    ['label' => 'Tocadas', 'data' => $hz['por_dia']->pluck('n')->all(), 'backgroundColor' => '#cbd5e1', 'yAxisID' => 'y'],
+                    ['label' => 'Ocupación (%)', 'data' => $hz['por_dia']->map(fn ($d) => $d['ocupacion'] !== null ? round($d['ocupacion'], 1) : null)->all(),
+                        'type' => 'line', 'borderColor' => '#16a34a', 'backgroundColor' => '#16a34a', 'tension' => 0.3, 'yAxisID' => 'y1'],
+                ],
+            ],
+            'options' => ['scales' => [
+                'y' => ['beginAtZero' => true, 'position' => 'left', 'ticks' => ['precision' => 0]],
+                'y1' => ['beginAtZero' => true, 'max' => 100, 'position' => 'right', 'grid' => ['drawOnChartArea' => false]],
+            ]],
+        ];
+    @endphp
+    <div class="card mt-6">
+        <h2 class="text-xl font-bold">Mejor día y horario · {{ $r['genero']->nombre }}</h2>
+        <p class="subtitulo">Ocupación promedio (asistentes ÷ aforo) de las tocadas de {{ $nombreGenero }} en los locales de {{ $r['ciudad']->nombre }}, por día y franja horaria ({{ $hz['total'] }} tocadas).</p>
+
+        <div class="mt-4 grid gap-6 lg:grid-cols-5">
+            <div class="overflow-x-auto lg:col-span-3">
+                <table class="w-full border-separate border-spacing-1 text-center text-sm">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            @foreach (\App\Services\ReporteLocalesService::FRANJAS as $f)
+                                <th class="px-2 py-1 text-xs font-semibold text-slate-500">{{ $f }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (\App\Services\ReporteLocalesService::DIAS as $d => $dia)
+                        <tr>
+                            <td class="pr-2 text-left text-xs font-semibold text-slate-500">{{ $dia }}</td>
+                            @foreach (\App\Services\ReporteLocalesService::FRANJAS as $k => $f)
+                                @php $cel = $hz['grid'][$d][$k]; @endphp
+                                <td class="rounded-lg px-2 py-2" style="{{ $colorCelda($cel) }}" title="{{ $dia }} · {{ $f }}: {{ $cel['n'] }} tocadas{{ $cel['pago'] !== null ? ' · '.dinero($cel['pago'], 0).' por evento' : '' }}">
+                                    <span class="block font-bold">{{ $cel['ocupacion'] !== null ? round($cel['ocupacion']).'%' : '—' }}</span>
+                                    <span class="block text-[10px] opacity-80">{{ $cel['n'] }} tocadas</span>
+                                </td>
+                            @endforeach
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+                <p class="mt-2 text-xs text-slate-400">Más verde = más lleno. Las celdas tenues tienen menos de 3 tocadas con asistencia (poco confiables).</p>
+            </div>
+            <div class="lg:col-span-2">
+                <p class="text-slate-500">Tocadas y ocupación por día</p>
+                <div class="mt-3 h-64"><canvas data-chart="{{ json_encode($cfgDias) }}"></canvas></div>
+                @if ($hz['mejores']->isNotEmpty())
+                    <p class="mt-4 text-sm font-semibold">Mejores momentos</p>
+                    <ol class="mt-1 space-y-1 text-sm">
+                        @foreach ($hz['mejores'] as $i => $mm)
+                            <li><span class="text-slate-400">{{ $i + 1 }}.</span> {{ $mm['dia'] }} · {{ $mm['franja'] }} — <b>{{ pct($mm['ocupacion'], 0) }}</b> <span class="text-slate-400">({{ $mm['n'] }} tocadas, {{ dinero($mm['pago'], 0) }} por evento)</span></li>
+                        @endforeach
+                    </ol>
+                @endif
+            </div>
+        </div>
+        <div class="conclusion">{!! $hz['conclusion'] !!}</div>
+    </div>
+
     {{-- Ranking de todos los locales de la ciudad, con selección para comparar --}}
     <div class="card mt-6 overflow-x-auto">
         <div class="flex flex-wrap items-center justify-between gap-3">

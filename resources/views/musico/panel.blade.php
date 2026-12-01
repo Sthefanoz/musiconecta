@@ -87,6 +87,9 @@
     <a href="#genero" class="tab">Mi género</a>
     <a href="#locales" class="tab">Dónde has tocado</a>
     <a href="#exito" class="tab">Éxito de tocadas</a>
+    <a href="#precios" class="tab">Precios</a>
+    <a href="#temporada" class="tab">Temporada</a>
+    <a href="#aceptacion" class="tab">Aceptación</a>
 </nav>
 
 <form method="GET" class="mt-6 flex flex-wrap items-end gap-4">
@@ -337,5 +340,148 @@
         <p class="mt-2 text-xs text-slate-400">Tu ocupación en verde si superas el promedio del local, en rojo si estás por debajo.</p>
     @endif
     <div class="conclusion">{!! $exito['conclusion'] !!}</div>
+</section>
+
+{{-- 8 · Tu precio vs. el mercado --}}
+@php
+    $conMercado = $precios['items']->whereNotNull('promedio')->values();
+    $cfgPrecios = [
+        'type' => 'bar',
+        'data' => [
+            'labels' => $conMercado->map(fn ($i) => $i['servicio'].' · '.$i['forma'])->all(),
+            'datasets' => [
+                ['label' => 'Tu precio por hora', 'data' => $conMercado->map(fn ($i) => round($i['precio_hora'], 2))->all(), 'backgroundColor' => '#5b4fd8'],
+                ['label' => 'Promedio del mercado', 'data' => $conMercado->map(fn ($i) => round($i['promedio'], 2))->all(), 'backgroundColor' => '#94a3b8'],
+                ['label' => 'Máximo del mercado', 'data' => $conMercado->map(fn ($i) => round($i['maximo'], 2))->all(), 'backgroundColor' => '#e2e8f0'],
+            ],
+        ],
+        'options' => ['scales' => ['y' => ['beginAtZero' => true]]],
+    ];
+    $etiquetaRecomendacion = [
+        'subir' => 'bg-green-100 text-green-700', 'justificado' => 'bg-green-100 text-green-700', 'competitivo' => 'bg-slate-200 text-slate-600',
+        'bajar' => 'bg-red-100 text-red-700', 'revisar' => 'bg-amber-100 text-amber-800', 'sin_mercado' => 'bg-slate-100 text-slate-500',
+    ];
+@endphp
+<section id="precios" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">8 · Tu precio vs. el mercado</h2>
+    <p class="subtitulo">Tu precio por hora en cada servicio frente a los servicios del mismo tipo, del mismo género y de tu ciudad (solistas con solistas, bandas con bandas), y cuánto te contratan.</p>
+
+    @if ($conMercado->isNotEmpty())
+        <div class="mt-4 h-72"><canvas data-chart="{{ json_encode($cfgPrecios) }}" data-money="y"></canvas></div>
+    @endif
+
+    <table class="tabla mt-6">
+        <thead><tr><th>Servicio</th><th>Cómo</th><th class="text-right">Tu precio/h</th><th class="text-right">Promedio</th><th class="text-right">Rango del mercado</th><th class="text-right">Diferencia</th><th class="text-right">Más baratos que tú</th><th class="text-right">Tus contrat.</th><th class="text-right">Prom. mercado</th><th>Recomendación</th></tr></thead>
+        <tbody>
+        @foreach ($precios['items'] as $i)
+            <tr>
+                <td class="font-medium">{{ $i['servicio'] }} <span class="block text-xs text-slate-400">{{ $i['tipo'] }} · {{ $i['genero'] }}</span></td>
+                <td>{{ $i['forma'] }}</td>
+                <td class="text-right font-semibold">{{ dinero($i['precio_hora'], 0) }}</td>
+                <td class="text-right">{{ $i['promedio'] !== null ? dinero($i['promedio'], 0) : '—' }}</td>
+                <td class="text-right">{{ $i['minimo'] !== null ? dinero($i['minimo'], 0).' – '.dinero($i['maximo'], 0) : '—' }} <span class="block text-xs text-slate-400">{{ $i['competidores'] }} servicios</span></td>
+                <td class="text-right {{ $i['diferencia'] === null || abs($i['diferencia']) < 1 ? 'text-slate-500' : ($i['diferencia'] < 0 ? 'text-sky-700' : 'text-amber-700') }}">
+                    {{ $i['diferencia'] !== null ? ($i['diferencia'] > 0 ? '+' : '').pct($i['diferencia'], 0) : '—' }}
+                </td>
+                <td class="text-right">{{ $i['posicion'] !== null ? pct($i['posicion'], 0) : '—' }}</td>
+                <td class="text-right">{{ $i['demanda'] }}</td>
+                <td class="text-right">{{ $i['demanda_mercado'] !== null ? number_format($i['demanda_mercado'], 1, ',', '.') : '—' }}</td>
+                <td><span class="badge {{ $etiquetaRecomendacion[$i['recomendacion']['clave']] }}">{{ $i['recomendacion']['texto'] }}</span></td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
+    <p class="mt-2 text-xs text-slate-400">Precio por hora = precio base ÷ duración. Diferencia = (tu precio − promedio) ÷ promedio. Contrataciones realizadas en el período.</p>
+    <div class="conclusion">{!! $precios['conclusion'] !!}</div>
+</section>
+
+{{-- 9 · Temporada alta y baja --}}
+@php
+    $etiquetasTemp = array_map('mes_corto', $temporada['meses']);
+    $cfgTemporada = [
+        'type' => 'line',
+        'data' => ['labels' => $etiquetasTemp, 'datasets' => [
+            ['label' => 'Mercado de tu género', 'data' => $temporada['mercadoTotal']['indice'], 'borderColor' => '#94a3b8', 'backgroundColor' => '#94a3b8', 'borderDash' => [6, 4], 'tension' => 0.3],
+            ['label' => 'Tú', 'data' => $temporada['mio']['indice'], 'borderColor' => '#5b4fd8', 'backgroundColor' => '#5b4fd8', 'borderWidth' => 3, 'tension' => 0.3],
+        ]],
+        'options' => ['scales' => ['y' => ['beginAtZero' => true]]],
+    ];
+    $colorIndice = fn ($i) => $i >= 1.25 ? 'bg-green-100 text-green-800 font-semibold' : ($i <= 0.75 ? 'bg-red-50 text-red-700' : 'text-slate-600');
+@endphp
+<section id="temporada" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">9 · Temporada alta y baja</h2>
+    <p class="subtitulo">Índice estacional = contrataciones del mes ÷ promedio mensual. 1 = un mes normal; 1,5 = 50 % más de lo habitual. Mercado: tu género en {{ $musico->ciudad->nombre }}.</p>
+
+    <div class="mt-4 h-64"><canvas data-chart="{{ json_encode($cfgTemporada) }}"></canvas></div>
+
+    <div class="mt-6 overflow-x-auto">
+        <table class="tabla">
+            <thead><tr><th>Tipo de evento</th>@foreach ($etiquetasTemp as $e)<th class="text-center">{{ $e }}</th>@endforeach</tr></thead>
+            <tbody>
+            @foreach ($temporada['tipos'] as $t)
+                <tr>
+                    <td class="font-medium whitespace-nowrap">{{ $t['tipo'] }}</td>
+                    @foreach ($t['indice'] as $k => $ind)
+                        <td class="text-center {{ $colorIndice($ind) }}" title="{{ $t['conteo'][$k] }} contrataciones">{{ number_format($ind, 1, ',', '.') }}</td>
+                    @endforeach
+                </tr>
+            @endforeach
+            <tr class="border-t-2 border-slate-200">
+                <td class="font-semibold">Tú (todas tus tocadas)</td>
+                @foreach ($temporada['mio']['indice'] as $k => $ind)
+                    <td class="text-center {{ $colorIndice($ind) }}" title="{{ $temporada['mio']['conteo'][$k] }} tocadas">{{ number_format($ind, 1, ',', '.') }}</td>
+                @endforeach
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="mt-2 text-xs text-slate-400">En verde, temporada alta (≥ 1,25); en rojo, temporada baja (≤ 0,75).</p>
+    <div class="conclusion">{!! $temporada['conclusion'] !!}</div>
+</section>
+
+{{-- 10 · Tasa de aceptación --}}
+@php
+    $partes = ['realizadas' => ['Realizadas', '#16a34a'], 'en_curso' => ['En curso', '#0ea5e9'], 'rechazadas' => ['Rechazadas', '#dc2626'], 'canceladas' => ['Canceladas', '#94a3b8'], 'por_responder' => ['Por responder', '#f59e0b']];
+    $cfgTasa = [
+        'type' => 'bar',
+        'data' => [
+            'labels' => ['Tú', 'Tu género'],
+            'datasets' => collect($partes)->map(fn ($p, $k) => ['label' => $p[0], 'data' => [round($tasa['yo'][$k], 1), round($tasa['genero'][$k], 1)], 'backgroundColor' => $p[1]])->values()->all(),
+        ],
+        'options' => ['indexAxis' => 'y', 'scales' => ['x' => ['stacked' => true, 'max' => 100], 'y' => ['stacked' => true]]],
+    ];
+@endphp
+<section id="aceptacion" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">10 · Tasa de aceptación</h2>
+    <p class="subtitulo">Cómo terminan las solicitudes con fecha en el período y cuánto se tarda en responderlas, frente a los músicos de tu género en {{ $musico->ciudad->nombre }}.</p>
+
+    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        @foreach ([['Solicitudes recibidas', $tasa['yo']['n'], $tasa['genero']['n'].' en tu género', 'entero'],
+                   ['Concretadas', $tasa['yo']['realizadas'], pct($tasa['genero']['realizadas'], 0).' en tu género', 'pct'],
+                   ['Rechazadas por ti', $tasa['yo']['rechazadas'], pct($tasa['genero']['rechazadas'], 0).' en tu género', 'pct'],
+                   ['Tiempo de respuesta', $tasa['yo']['horas_respuesta'], number_format($tasa['genero']['horas_respuesta'] ?? 0, 1, ',', '.').' h en tu género', 'horas']] as [$titulo, $valor, $comparacion, $fmt])
+            <div class="rounded-xl border border-slate-200 p-5">
+                <p class="text-sm text-slate-500">{{ $titulo }}</p>
+                <p class="mt-1 text-3xl font-bold">
+                    {{ $valor === null ? '—' : match ($fmt) { 'pct' => pct($valor, 0), 'horas' => number_format($valor, 1, ',', '.').' h', default => $valor } }}
+                </p>
+                <p class="mt-1 text-sm text-slate-500">{{ $comparacion }}</p>
+            </div>
+        @endforeach
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-3">
+        <div class="lg:col-span-2">
+            <p class="text-slate-500">Cómo terminan las solicitudes (%)</p>
+            <div class="mt-3 h-48"><canvas data-chart="{{ json_encode($cfgTasa) }}"></canvas></div>
+        </div>
+        <div class="space-y-3 text-sm">
+            <p class="text-slate-500">¿Responder rápido importa?</p>
+            <div class="rounded-xl bg-green-50 p-4"><p class="text-xs text-green-700">Respondidas en menos de 24 h</p><p class="text-2xl font-bold text-green-700">{{ $tasa['cancela_rapida'] !== null ? pct($tasa['cancela_rapida'], 0) : '—' }}</p><p class="text-xs text-slate-500">se cancelan después</p></div>
+            <div class="rounded-xl bg-red-50 p-4"><p class="text-xs text-red-700">Respondidas en 24 h o más</p><p class="text-2xl font-bold text-red-700">{{ $tasa['cancela_lenta'] !== null ? pct($tasa['cancela_lenta'], 0) : '—' }}</p><p class="text-xs text-slate-500">se cancelan después</p></div>
+            <p class="text-xs text-slate-400">Tú respondes el {{ $tasa['yo']['en_24h'] !== null ? pct($tasa['yo']['en_24h'], 0) : '—' }} de tus solicitudes en menos de 24 h (tu género, {{ $tasa['genero']['en_24h'] !== null ? pct($tasa['genero']['en_24h'], 0) : '—' }}).</p>
+        </div>
+    </div>
+    <div class="conclusion">{!! $tasa['conclusion'] !!}</div>
 </section>
 @endsection

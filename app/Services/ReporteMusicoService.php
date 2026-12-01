@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Enums\EstadoContratacion;
+use App\Models\Contratacion;
 use App\Models\Local;
 use App\Models\Musico;
+use App\Models\Servicio;
 use Illuminate\Support\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
@@ -623,6 +625,221 @@ class ReporteMusicoService
             'genero' => $miGenero->nombre,
             'ciudad' => $ciudad->nombre,
             'conclusion' => $conclusion,
+        ];
+    }
+
+    /**
+     * (j) Precio vs. mercado: para cada servicio activo del músico (solista o con sus bandas) compara su precio por hora
+     * con el de los servicios del mismo tipo y forma (solista/banda), del mismo género y ciudad:
+     *   precio/h = precio_base / duración;  diferencia = (tuyo − promedio) / promedio × 100
+     *   posición = % de servicios del mercado más baratos que el tuyo
+     *   demanda  = contrataciones realizadas del servicio en el rango vs. el promedio del mercado
+     */
+    public function precioMercado(): array
+    {
+        $bandaIds = $this->musico->bandaIds();
+        $mios = Servicio::with(['tipo', 'banda', 'musico'])->where('activo', true)
+            ->where(fn ($q) => $q->where('musico_id', $this->musico->id)->when($bandaIds, fn ($w) => $w->orWhereIn('banda_id', $bandaIds)))
+            ->orderBy('nombre')->get();
+
+        $demanda = DB::table('contrataciones')
+            ->where('estado', EstadoContratacion::Realizada->value)
+            ->where('fecha_evento', '>=', $this->desde->toDateString())
+            ->where('fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
+            ->selectRaw('servicio_id, count(*) as n')->groupBy('servicio_id')->pluck('n', 'servicio_id');
+
+        $items = $mios->map(function (Servicio $s) use ($demanda) {
+            $esBanda = $s->esDeBanda();
+            $generoId = $esBanda ? $s->banda->genero_id : $s->musico->genero_principal_id;
+            $ciudadId = $esBanda ? $s->banda->ciudad_id : $s->musico->ciudad_id;
+
+            $mercado = Servicio::where('activo', true)->where('id', '!=', $s->id)->where('tipo_servicio_id', $s->tipo_servicio_id)
+                ->when($esBanda,
+                    fn ($q) => $q->whereHas('banda', fn ($b) => $b->where('genero_id', $generoId)->where('ciudad_id', $ciudadId)),
+                    fn ($q) => $q->whereHas('musico', fn ($m) => $m->where('genero_principal_id', $generoId)->where('ciudad_id', $ciudadId)))
+                ->get();
+            $precios = $mercado->map(fn ($x) => (float) $x->precio_base / max(0.5, $x->duracion_horas));
+            $tuyo = (float) $s->precio_base / max(0.5, $s->duracion_horas);
+            $promedio = $precios->avg();
+            $miDemanda = (int) ($demanda[$s->id] ?? 0);
+            $demandaMercado = $mercado->isNotEmpty() ? $mercado->avg(fn ($x) => (int) ($demanda[$x->id] ?? 0)) : null;
+            $diferencia = $promedio ? ($tuyo - $promedio) / $promedio * 100 : null;
+
+            return [
+                'servicio' => $s->nombre,
+                'tipo' => $s->tipo->nombre,
+                'forma' => $esBanda ? 'Con '.$s->banda->nombre : 'Solista',
+                'genero' => $esBanda ? $s->banda->genero->nombre : $s->musico->generoPrincipal->nombre,
+                'precio_hora' => $tuyo,
+                'competidores' => $mercado->count(),
+                'promedio' => $promedio,
+                'minimo' => $precios->min(),
+                'maximo' => $precios->max(),
+                'diferencia' => $diferencia,
+                'posicion' => $precios->isNotEmpty() ? $precios->filter(fn ($p) => $p < $tuyo)->count() / $precios->count() * 100 : null,
+                'demanda' => $miDemanda,
+                'demanda_mercado' => $demandaMercado,
+                'recomendacion' => self::recomendacionPrecio($diferencia, $miDemanda, $demandaMercado),
+            ];
+        })->values();
+
+        $conMercado = $items->whereNotNull('diferencia');
+        if ($conMercado->isEmpty()) {
+            $conclusion = 'No hay servicios del mismo tipo y género en tu ciudad para comparar precios.';
+        } else {
+            $oportunidad = $conMercado->filter(fn ($i) => $i['recomendacion']['clave'] === 'subir')->sortBy('diferencia')->first()
+                ?? $conMercado->filter(fn ($i) => $i['recomendacion']['clave'] === 'bajar')->sortByDesc('diferencia')->first();
+            $conclusion = $oportunidad
+                ? 'Tu <b>'.e(mb_strtolower($oportunidad['servicio'])).'</b> ('.e(mb_strtolower($oportunidad['forma'])).') cuesta '.dinero($oportunidad['precio_hora'], 0).' por hora, un '
+                    .pct(abs($oportunidad['diferencia']), 0).' '.($oportunidad['diferencia'] < 0 ? 'menos' : 'más').' que el promedio de '.e(mb_strtolower($oportunidad['genero'])).' ('
+                    .dinero($oportunidad['promedio'], 0).'), y la contrataron '.$oportunidad['demanda'].' veces frente a '.number_format($oportunidad['demanda_mercado'], 1, ',', '.').' en promedio del mercado: '
+                    .mb_strtolower($oportunidad['recomendacion']['texto']).'.'
+                : 'Tus precios están en línea con el mercado de tu género y ciudad.';
+        }
+
+        return ['items' => $items, 'conclusion' => $conclusion];
+    }
+
+    /** Regla de recomendación de precio según la diferencia con el mercado y la demanda relativa. */
+    public static function recomendacionPrecio(?float $diferencia, int $demanda, ?float $demandaMercado): array
+    {
+        if ($diferencia === null) {
+            return ['clave' => 'sin_mercado', 'texto' => 'Sin competencia para comparar'];
+        }
+        $masDemanda = $demanda >= ($demandaMercado ?? 0);
+
+        return match (true) {
+            $diferencia <= -10 && $masDemanda => ['clave' => 'subir', 'texto' => 'Cobras menos y te contratan más: podrías subir tu precio'],
+            $diferencia <= -10 => ['clave' => 'revisar', 'texto' => 'Cobras menos y aun así te contratan menos: el precio no es el problema'],
+            $diferencia >= 10 && ! $masDemanda => ['clave' => 'bajar', 'texto' => 'Cobras más y te contratan menos: considera bajar tu precio'],
+            $diferencia >= 10 => ['clave' => 'justificado', 'texto' => 'Cobras más y aun así te contratan: tu precio está justificado'],
+            default => ['clave' => 'competitivo', 'texto' => 'Precio en línea con el mercado'],
+        };
+    }
+
+    /**
+     * (k) Temporada alta y baja. Índice estacional de cada tipo de evento en el mercado de su género y ciudad:
+     *   índice_{tipo,mes} = contrataciones del mes / promedio mensual del tipo   (alta ≥ 1,25 · baja ≤ 0,75)
+     * y lo compara con su propia actividad mes a mes (también como índice sobre su promedio mensual).
+     */
+    public function temporada(): array
+    {
+        $meses = $this->meses();
+        $generoId = $this->musico->genero_principal_id;
+
+        $mercado = DB::table('contrataciones as c')
+            ->join('servicios as s', 's.id', '=', 'c.servicio_id')
+            ->join('tipos_evento as te', 'te.id', '=', 'c.tipo_evento_id')
+            ->leftJoin('bandas as b', 'b.id', '=', 's.banda_id')
+            ->leftJoin('musicos as m', 'm.id', '=', 's.musico_id')
+            ->where('c.estado', EstadoContratacion::Realizada->value)
+            ->whereRaw('coalesce(b.genero_id, m.genero_principal_id) = ?', [$generoId])
+            ->whereRaw('coalesce(b.ciudad_id, m.ciudad_id) = ?', [$this->musico->ciudad_id])
+            ->where('c.fecha_evento', '>=', $this->desde->toDateString())
+            ->where('c.fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
+            ->select(['c.id', 'c.fecha_evento', 'te.nombre as tipo'])
+            ->get()
+            ->map(function ($f) {
+                $f->mes = substr($f->fecha_evento, 0, 7);
+
+                return $f;
+            });
+
+        $indice = function (Collection $filas) use ($meses) {
+            $conteo = array_map(fn ($m) => $filas->where('mes', $m)->count(), $meses);
+            $prom = count($meses) ? array_sum($conteo) / count($meses) : 0;
+
+            return ['conteo' => $conteo, 'indice' => array_map(fn ($n) => $prom > 0 ? round($n / $prom, 2) : 0, $conteo)];
+        };
+
+        $tipos = $mercado->groupBy('tipo')->map(fn ($g, $tipo) => ['tipo' => $tipo] + $indice($g))
+            ->sortByDesc(fn ($t) => array_sum($t['conteo']))->values();
+        $mercadoTotal = $indice($mercado);
+        $mio = $indice($this->filas()->map(fn ($f) => (object) ['mes' => $f->mes]));
+
+        // Conclusión
+        $altas = $tipos->map(function ($t) use ($meses) {
+            $picos = collect($t['indice'])->filter(fn ($i) => $i >= 1.25)->keys()->map(fn ($k) => mes_corto($meses[$k]));
+
+            return $picos->isNotEmpty() ? '<b>'.e(mb_strtolower($t['tipo'])).'</b> en '.$picos->join(', ', ' y ') : null;
+        })->filter()->take(3);
+        $flojos = collect($mio['indice'])->sort()->keys()->take(2)->map(fn ($k) => mes_corto($meses[$k]));
+        $oportunidades = collect($meses)->keys()->filter(fn ($k) => $mercadoTotal['indice'][$k] >= 1.15 && $mio['indice'][$k] < 0.9)
+            ->map(fn ($k) => mes_corto($meses[$k]));
+
+        $conclusion = $mercado->isEmpty()
+            ? 'No hay contrataciones de tu género en tu ciudad en este período.'
+            : ($altas->isNotEmpty() ? 'Temporada alta: '.$altas->join('; ').'. ' : '')
+                .'Tus meses más flojos fueron '.$flojos->join(' y ').': buen momento para promociones.'
+                .($oportunidades->isNotEmpty() ? ' En '.$oportunidades->join(', ', ' y ').' el mercado subió pero tú no: ahí hay contrataciones que no estás tomando.' : '');
+
+        return compact('meses', 'tipos', 'mercadoTotal', 'mio', 'conclusion');
+    }
+
+    /**
+     * (l) Tasa de aceptación: cómo terminan las solicitudes (realizadas, en curso, rechazadas, canceladas, por responder)
+     * y el tiempo de respuesta (respondida_en − created_at), comparado con las de su género en su ciudad.
+     */
+    public function tasaAceptacion(): array
+    {
+        $rango = fn ($q) => $q->where('c.fecha_evento', '>=', $this->desde->toDateString())
+            ->where('c.fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString());
+        $campos = ['c.id', 'c.estado', 'c.created_at', 'c.respondida_en'];
+
+        $mias = Contratacion::query()->deMusico($this->musico)
+            ->where('fecha_evento', '>=', $this->desde->toDateString())
+            ->where('fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
+            ->toBase()->get(['id', 'estado', 'created_at', 'respondida_en']);
+        $genero = DB::table('contrataciones as c')
+            ->join('servicios as s', 's.id', '=', 'c.servicio_id')
+            ->leftJoin('bandas as b', 'b.id', '=', 's.banda_id')
+            ->leftJoin('musicos as m', 'm.id', '=', 's.musico_id')
+            ->whereRaw('coalesce(b.genero_id, m.genero_principal_id) = ?', [$this->musico->genero_principal_id])
+            ->whereRaw('coalesce(b.ciudad_id, m.ciudad_id) = ?', [$this->musico->ciudad_id])
+            ->tap($rango)->get($campos);
+
+        $yo = self::resumenTasa($mias);
+        $gen = self::resumenTasa($genero);
+
+        // ¿Responder rápido reduce cancelaciones? (en el mercado de su género)
+        $respondidas = $genero->filter(fn ($f) => $f->respondida_en);
+        $horas = fn ($f) => Carbon::parse($f->created_at)->diffInMinutes(Carbon::parse($f->respondida_en)) / 60;
+        $rapidas = $respondidas->filter(fn ($f) => $horas($f) < 24);
+        $lentas = $respondidas->filter(fn ($f) => $horas($f) >= 24);
+        $cancelaRapida = $rapidas->count() ? $rapidas->where('estado', 'cancelada')->count() / $rapidas->count() * 100 : null;
+        $cancelaLenta = $lentas->count() ? $lentas->where('estado', 'cancelada')->count() / $lentas->count() * 100 : null;
+
+        if ($yo['n'] === 0) {
+            $conclusion = 'No recibiste solicitudes con fecha en este período.';
+        } else {
+            $conclusion = 'Concretas el <b>'.pct($yo['realizadas'], 0).'</b> de tus solicitudes frente al '.pct($gen['realizadas'], 0).' de tu género; rechazas el '
+                .pct($yo['rechazadas'], 0).' (tu género, '.pct($gen['rechazadas'], 0).'). Respondes en <b>'.number_format($yo['horas_respuesta'] ?? 0, 1, ',', '.').' h</b> en promedio (tu género, '
+                .number_format($gen['horas_respuesta'] ?? 0, 1, ',', '.').' h).';
+            if ($cancelaRapida !== null && $cancelaLenta !== null) {
+                $conclusion .= ' En tu género, cuando se responde en menos de 24 h el cliente cancela el '.pct($cancelaRapida, 0).' de las veces, y cuando se tarda más, el '.pct($cancelaLenta, 0).'.';
+            }
+        }
+
+        return ['yo' => $yo, 'genero' => $gen, 'cancela_rapida' => $cancelaRapida, 'cancela_lenta' => $cancelaLenta, 'conclusion' => $conclusion];
+    }
+
+    /** Distribución de desenlaces y tiempos de respuesta de un conjunto de solicitudes. */
+    public static function resumenTasa(Collection $filas): array
+    {
+        $n = $filas->count();
+        $pct = fn (array $estados) => $n ? $filas->whereIn('estado', $estados)->count() / $n * 100 : 0;
+        $tiempos = $filas->filter(fn ($f) => $f->respondida_en && $f->created_at)
+            ->map(fn ($f) => Carbon::parse($f->created_at)->diffInMinutes(Carbon::parse($f->respondida_en)) / 60);
+
+        return [
+            'n' => $n,
+            'realizadas' => $pct(['realizada']),
+            'en_curso' => $pct(['aceptada', 'confirmada']),
+            'rechazadas' => $pct(['rechazada']),
+            'canceladas' => $pct(['cancelada']),
+            'por_responder' => $pct(['solicitada']),
+            'horas_respuesta' => $tiempos->isNotEmpty() ? $tiempos->avg() : null,
+            'en_24h' => $tiempos->isNotEmpty() ? $tiempos->filter(fn ($h) => $h < 24)->count() / $tiempos->count() * 100 : null,
         ];
     }
 

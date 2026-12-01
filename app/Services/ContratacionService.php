@@ -88,7 +88,7 @@ class ContratacionService
                 }
                 $this->agenda->bloquear($contratacion);
             }
-            $contratacion->update(['estado' => $nuevo]);
+            $contratacion->update(['estado' => $nuevo, 'respondida_en' => now()]);
         });
     }
 

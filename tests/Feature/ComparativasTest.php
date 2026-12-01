@@ -1,0 +1,187 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\EstadoContratacion as Estado;
+use App\Models\Ciudad;
+use App\Models\Contratacion;
+use App\Models\Genero;
+use App\Models\Local;
+use App\Models\Musico;
+use App\Models\Servicio;
+use App\Models\TipoEvento;
+use App\Models\TipoServicio;
+use App\Models\User;
+use App\Services\ContratacionService;
+use App\Services\ReporteLocalesService;
+use App\Services\ReporteMusicoService;
+use Database\Seeders\CatalogoSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+/** Comparativas: precio vs. mercado, temporada, tasa de aceptación y mejor día/horario. */
+class ComparativasTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Ciudad $quito;
+
+    private User $cliente;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(CatalogoSeeder::class);
+        $this->quito = Ciudad::where('nombre', 'Quito')->first();
+        $this->cliente = User::create(['name' => 'Cliente', 'email' => 'cli@t.test', 'password' => 'password', 'rol' => 'cliente']);
+    }
+
+    private function musico(string $nombre, string $genero = 'Música andina'): Musico
+    {
+        $u = User::create(['name' => $nombre, 'email' => str($nombre)->slug().'@t.test', 'password' => 'password', 'rol' => 'musico']);
+
+        return Musico::create([
+            'user_id' => $u->id, 'ciudad_id' => $this->quito->id, 'cedula' => (string) (1700000000 + crc32($nombre) % 999999),
+            'genero_principal_id' => Genero::where('nombre', $genero)->value('id'), 'nombre_artistico' => $nombre,
+        ]);
+    }
+
+    private function serenata(Musico $m, float $precio): Servicio
+    {
+        return Servicio::create(['musico_id' => $m->id, 'tipo_servicio_id' => TipoServicio::where('nombre', 'Serenata')->value('id'),
+            'nombre' => 'Serenata', 'precio_base' => $precio, 'duracion_horas' => 1]);
+    }
+
+    private function contratacion(Servicio $s, string $fecha, array $extra = []): Contratacion
+    {
+        $k = Contratacion::forceCreate(array_merge([
+            'cliente_id' => $this->cliente->id, 'servicio_id' => $s->id, 'tipo_evento_id' => TipoEvento::where('nombre', 'Cumpleaños')->value('id'),
+            'ciudad_id' => $this->quito->id, 'fecha_evento' => $fecha, 'hora_inicio' => '20:00', 'horas' => 1, 'direccion' => 'X',
+            'monto_total' => $s->precio_base, 'comision' => $s->precio_base * 0.05, 'estado' => Estado::Realizada,
+        ], $extra));
+        if ($k->estado === Estado::Realizada) {
+            app(ContratacionService::class)->repartir($k);
+        }
+
+        return $k;
+    }
+
+    private function reporte(Musico $m): ReporteMusicoService
+    {
+        return app(ReporteMusicoService::class)->para($m->load('ciudad', 'generoPrincipal'), Carbon::parse('2026-01-01'), Carbon::parse('2026-12-31'));
+    }
+
+    public function test_precio_vs_mercado(): void
+    {
+        $yo = $this->musico('Yo');
+        $mio = $this->serenata($yo, 80);
+        $a = $this->serenata($this->musico('A'), 100);
+        $b = $this->serenata($this->musico('B'), 120);
+        $this->serenata($this->musico('Salsero', 'Salsa'), 300);   // otro género: no es mercado
+        foreach (['2026-03-01', '2026-04-01', '2026-05-01'] as $f) {
+            $this->contratacion($mio, $f);
+        }
+        $this->contratacion($a, '2026-03-02');
+        $this->contratacion($b, '2026-03-03');
+
+        $item = $this->reporte($yo)->precioMercado()['items']->first();
+
+        $this->assertSame(2, $item['competidores']);
+        $this->assertEquals(110, $item['promedio']);
+        $this->assertEqualsWithDelta(-27.27, $item['diferencia'], 0.01);   // (80 − 110) / 110
+        $this->assertEquals(0, $item['posicion']);                         // nadie es más barato
+        $this->assertSame(3, $item['demanda']);
+        $this->assertEquals(1, $item['demanda_mercado']);
+        $this->assertSame('subir', $item['recomendacion']['clave']);
+    }
+
+    public function test_reglas_de_recomendacion_de_precio(): void
+    {
+        $this->assertSame('subir', ReporteMusicoService::recomendacionPrecio(-20, 5, 3)['clave']);
+        $this->assertSame('revisar', ReporteMusicoService::recomendacionPrecio(-20, 1, 3)['clave']);
+        $this->assertSame('bajar', ReporteMusicoService::recomendacionPrecio(25, 1, 3)['clave']);
+        $this->assertSame('justificado', ReporteMusicoService::recomendacionPrecio(25, 4, 3)['clave']);
+        $this->assertSame('competitivo', ReporteMusicoService::recomendacionPrecio(5, 1, 3)['clave']);
+        $this->assertSame('sin_mercado', ReporteMusicoService::recomendacionPrecio(null, 1, null)['clave']);
+    }
+
+    public function test_temporada_indice_estacional(): void
+    {
+        $yo = $this->musico('Yo');
+        $s = $this->serenata($yo, 80);
+        // 12 contrataciones en el año: 6 en junio → índice de junio = 6 / (12/12) = 6
+        foreach (range(1, 6) as $d) {
+            $this->contratacion($s, '2026-06-'.str_pad($d, 2, '0', STR_PAD_LEFT));
+        }
+        foreach (['01', '02', '03', '04', '05', '07'] as $mes) {
+            $this->contratacion($s, "2026-$mes-10");
+        }
+
+        $t = $this->reporte($yo)->temporada();
+
+        $junio = array_search('2026-06', $t['meses']);
+        $this->assertEquals(6, $t['mercadoTotal']['indice'][$junio]);
+        $this->assertEquals(0, $t['mercadoTotal']['indice'][array_search('2026-12', $t['meses'])]);
+        $this->assertEquals(6, $t['mio']['indice'][$junio]);
+        $this->assertSame('Cumpleaños', $t['tipos']->first()['tipo']);
+        $this->assertStringContainsString('Jun. 2026', $t['conclusion']);
+    }
+
+    public function test_tasa_de_aceptacion_y_tiempo_de_respuesta(): void
+    {
+        $yo = $this->musico('Yo');
+        $s = $this->serenata($yo, 80);
+        $pedida = Carbon::parse('2026-03-01 10:00');
+        $this->contratacion($s, '2026-04-01', ['created_at' => $pedida, 'respondida_en' => $pedida->copy()->addHours(2)]);
+        $this->contratacion($s, '2026-04-02', ['created_at' => $pedida, 'respondida_en' => $pedida->copy()->addHours(4)]);
+        $this->contratacion($s, '2026-04-03', ['created_at' => $pedida, 'respondida_en' => $pedida->copy()->addHours(30), 'estado' => Estado::Rechazada]);
+        $this->contratacion($s, '2026-04-04', ['created_at' => $pedida, 'estado' => Estado::Cancelada]);
+
+        $t = $this->reporte($yo)->tasaAceptacion();
+
+        $this->assertSame(4, $t['yo']['n']);
+        $this->assertEquals(50, $t['yo']['realizadas']);
+        $this->assertEquals(25, $t['yo']['rechazadas']);
+        $this->assertEquals(25, $t['yo']['canceladas']);
+        $this->assertEquals(12, $t['yo']['horas_respuesta']);          // (2 + 4 + 30) / 3
+        $this->assertEqualsWithDelta(200 / 3, $t['yo']['en_24h'], 0.01);
+
+        // Al responder una solicitud real se guarda cuándo se respondió.
+        Carbon::setTestNow('2026-11-02 12:00:00');
+        $k = app(ContratacionService::class)->solicitar($this->cliente, $s, [
+            'tipo_evento_id' => TipoEvento::first()->id, 'ciudad_id' => $this->quito->id, 'fecha_evento' => '2026-12-10',
+            'hora_inicio' => '19:00', 'horas' => 1, 'direccion' => 'X',
+        ]);
+        Carbon::setTestNow('2026-11-02 15:30:00');
+        app(ContratacionService::class)->responder($k, false);
+        $this->assertEquals('2026-11-02 15:30:00', $k->fresh()->respondida_en->toDateTimeString());
+        Carbon::setTestNow();
+    }
+
+    public function test_mejor_dia_y_horario(): void
+    {
+        $yo = $this->musico('Yo');
+        $s = $this->serenata($yo, 80);
+        $peña = Local::create(['ciudad_id' => $this->quito->id, 'nombre' => 'Peña', 'tipo' => 'Peña', 'direccion' => 'X', 'capacidad' => 100]);
+        // Sábados 21:00 llenos (90 %), lunes 12:00 flojos (40 %): 3 de cada uno.
+        foreach (['2026-10-03', '2026-10-10', '2026-10-17'] as $sab) {
+            $this->contratacion($s, $sab, ['hora_inicio' => '21:00', 'local_id' => $peña->id, 'asistentes' => 90]);
+        }
+        foreach (['2026-10-05', '2026-10-12', '2026-10-19'] as $lun) {
+            $this->contratacion($s, $lun, ['hora_inicio' => '12:00', 'local_id' => $peña->id, 'asistentes' => 40]);
+        }
+
+        $h = app(ReporteLocalesService::class)->comparar($this->quito, Carbon::parse('2026-10-01'), Carbon::parse('2026-10-31'), [], $yo->load('generoPrincipal'))['horarios'];
+
+        $this->assertSame(6, $h['total']);
+        $this->assertEquals(90, $h['grid'][6]['tarde_noche']['ocupacion']);   // sábado, desde las 21 h
+        $this->assertTrue($h['grid'][6]['tarde_noche']['confiable']);
+        $this->assertEquals(40, $h['grid'][1]['mediodia']['ocupacion']);      // lunes, mediodía
+        $this->assertNull($h['grid'][3]['noche']['ocupacion']);               // sin datos
+        $this->assertSame('Sábado', $h['mejores']->first()['dia']);
+        $this->assertStringContainsString('sábado desde las 21 h', $h['conclusion']);
+        $this->assertSame('mediodia', ReporteLocalesService::franja('15:59'));
+        $this->assertSame('tarde_noche', ReporteLocalesService::franja('21:00'));
+    }
+}

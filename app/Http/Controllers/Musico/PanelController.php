@@ -36,6 +36,9 @@ class PanelController extends Controller
             'genero' => $r->comparacionConSuGenero(),
             'locales' => $r->dondeTocar(),
             'exito' => $r->exitoTocadas(),
+            'precios' => $r->precioMercado(),
+            'temporada' => $r->temporada(),
+            'tasa' => $r->tasaAceptacion(),
         ]);
     }
 }

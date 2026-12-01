@@ -17,7 +17,7 @@ class Contratacion extends Model
 
     protected $fillable = [
         'cliente_id', 'servicio_id', 'tipo_evento_id', 'ciudad_id', 'local_id', 'asistentes', 'fecha_evento',
-        'hora_inicio', 'horas', 'direccion', 'monto_total', 'comision', 'estado',
+        'hora_inicio', 'horas', 'direccion', 'monto_total', 'comision', 'estado', 'respondida_en',
     ];
 
     protected function casts(): array
@@ -29,6 +29,7 @@ class Contratacion extends Model
             'monto_total' => 'decimal:2',
             'comision' => 'decimal:2',
             'estado' => EstadoContratacion::class,
+            'respondida_en' => 'datetime',
         ];
     }
 

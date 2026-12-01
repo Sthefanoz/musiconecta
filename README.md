@@ -111,6 +111,10 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | g | Comparación con su género | Promedio del grupo, diferencia %, posición (% que ganó menos) y percentil 75 |
 | h | Dónde has tocado | Locales de su ciudad donde tocó en el período: veces, aforo, géneros que suenan, % de su género, pago y tendencia; géneros por mes y mezcla por local |
 | i | Éxito de las tocadas | Ocupación = asistentes ÷ capacidad del local × 100. Tus tocadas vs. tu género vs. todos los géneros, por mes y por local; % de llenos (≥ 90 %) y género que más llena cada local |
+| j | Tu precio vs. el mercado | Precio por hora de cada servicio vs. servicios del mismo tipo, forma (solista/banda), género y ciudad: promedio, rango, diferencia %, posición y demanda; recomendación (subir, bajar, justificado, en línea) |
+| k | Temporada alta y baja | Índice estacional por tipo de evento = contrataciones del mes ÷ promedio mensual (alta ≥ 1,25, baja ≤ 0,75), vs. tu propio índice; meses flojos y oportunidades |
+| l | Tasa de aceptación | Cómo terminan las solicitudes (realizadas, en curso, rechazadas, canceladas, por responder) y tiempo de respuesta (`respondida_en` − `created_at`) vs. tu género; cancelaciones según se responda en menos o más de 24 h |
+| m | Mejor día y horario (página Locales) | Ocupación (asistentes ÷ aforo), tocadas y pago por día de la semana × franja horaria para el género elegido; mejores momentos |
 
 Cada comparativa termina con una **conclusión en lenguaje natural**.
 
@@ -145,4 +149,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-30 pruebas / 224 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+35 pruebas / 258 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.

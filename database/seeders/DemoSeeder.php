@@ -132,6 +132,7 @@ class DemoSeeder extends Seeder
         $extra[] = [$this->servicio($pablo, null, 'Serenata', 'Serenata de boleros', 90, 1), 0.9];
 
         /* ---------- Otros músicos de música andina en Quito (grupo de comparación) ---------- */
+        $paresMusicos = [];
         $pares = ['Rosa Quishpe', 'Marco Tipán', 'Elena Chicaiza', 'Santiago Lema', 'Nelly Guamán', 'Iván Pilataxi', 'Karina Toapanta', 'Wilson Cuzco',
             'Patricia Simbaña', 'Hernán Ushiña', 'Mónica Pazmiño', 'Raúl Gualotuña', 'Verónica Collaguazo', 'Edwin Farinango', 'Gloria Yánez',
             'Fausto Caiza', 'Lorena Morocho', 'Oswaldo Quilumba'];
@@ -145,7 +146,29 @@ class DemoSeeder extends Seeder
             if ($i % 3 === 0) {
                 $extra[] = [$this->servicio($m, null, 'Clase particular', 'Clase de música', mt_rand(15, 30), 1), $factor];
             }
+            $paresMusicos[] = $m;
         }
+
+        // Otras bandas de Quito: son la competencia de los servicios con banda de Andrés (comparativa de precios).
+        $huayras = $this->banda('Los Huayras', $paresMusicos[0], 'Música andina', 'Quito', [
+            [$paresMusicos[0], 'Charango', 25], [$paresMusicos[1], 'Quena', 25], [$paresMusicos[2], 'Guitarra', 25], [$paresMusicos[3], 'Bombo', 25],
+        ], 'Conjunto de música andina con 20 años en los escenarios de Quito.');
+        $this->repertorio($huayras, ['El cóndor pasa', 'Ojos azules', 'Llaqui llaqui', 'Toro barroso', 'Vasija de barro']);
+        $extra[] = [$this->servicio(null, $huayras, 'Show en vivo', 'Show andino', 1200, 3), 1.0];
+
+        $duo = $this->banda('Dúo Pasillero', $paresMusicos[4], 'Pasillo', 'Quito', [
+            [$paresMusicos[4], 'Guitarra y voz', 50], [$paresMusicos[5], 'Requinto', 50],
+        ], 'Dúo de pasillos clásicos.');
+        $this->repertorio($duo, ['Vasija de barro', 'Sombras', 'El aguacate', 'Ángel de luz', 'Guayaquil de mis amores']);
+        $extra[] = [$this->servicio(null, $duo, 'Ceremonia de boda', 'Ceremonia de boda', 700, 2), 1.0];
+        $extra[] = [$this->servicio(null, $duo, 'Serenata', 'Serenata de pasillos', 180, 1), 1.0];
+
+        $bohemios = $this->banda('Trío Los Bohemios', $paresMusicos[6], 'Pasillo', 'Quito', [
+            [$paresMusicos[6], 'Voz', 34], [$paresMusicos[7], 'Guitarra', 33], [$paresMusicos[8], 'Requinto', 33],
+        ], 'Trío bohemio de pasillos y boleros.');
+        $this->repertorio($bohemios, ['Vasija de barro', 'Sombras', 'Romance de mi destino', 'Bésame mucho', 'Sabor a mí']);
+        $extra[] = [$this->servicio(null, $bohemios, 'Ceremonia de boda', 'Ceremonia de boda', 1100, 2), 0.6];
+        $extra[] = [$this->servicio(null, $bohemios, 'Serenata', 'Serenata bohemia', 300, 1), 0.5];
 
         /* ---------- Músicos de otros géneros y ciudades ---------- */
         $otros = [
@@ -199,6 +222,7 @@ class DemoSeeder extends Seeder
             $planes[] = match ($tipo) {
                 'Serenata' => [$servicio, 0, (int) round(5 * $factor), ['Cumpleaños', 'Aniversario', 'Boda'], [1]],
                 'Show en vivo' => [$servicio, 0, max(1, (int) round(3 * $factor)), ['Bar / restaurante', 'Corporativo', 'Cumpleaños'], [$servicio->duracion_horas]],
+                'Ceremonia de boda' => [$servicio, 0, max(1, (int) round(2 * $factor)), ['Boda'], [$servicio->duracion_horas]],
                 default => [$servicio, 0, (int) round(4 * $factor), ['Otro'], [1, 2]],
             };
         }
@@ -210,8 +234,7 @@ class DemoSeeder extends Seeder
             foreach ($planes as [$servicio, $min, $max, $eventos, $horas]) {
                 $n = mt_rand($min, $max + $temporada);
                 for ($i = 0; $i < $n; $i++) {
-                    $fecha = $mes->copy()->day(mt_rand(1, $mes->daysInMonth))->setTime([12, 15, 17, 19, 20, 21][mt_rand(0, 5)], [0, 30][mt_rand(0, 1)]);
-                    $this->realizada($servicio, $fecha, $eventos[array_rand($eventos)], (float) $horas[array_rand($horas)]);
+                    $this->realizada($servicio, $this->fechaEnMes($mes), $this->eventoDeTemporada($eventos, $mes->month), (float) $horas[array_rand($horas)]);
                 }
             }
             $mes->addMonth();
@@ -433,6 +456,9 @@ class DemoSeeder extends Seeder
 
         $ocupacion = (in_array($genero, $afin, true) ? 0.78 : 0.50) + mt_rand(-20, 18) / 100;
         $ocupacion += $fecha->month === 12 ? 0.06 : 0;
+        // Viernes y sábado llenan más; lunes y martes, menos. La noche convoca más que el mediodía.
+        $ocupacion += [1 => -0.10, 2 => -0.10, 3 => -0.04, 4 => 0.0, 5 => 0.10, 6 => 0.12, 7 => 0.02][$fecha->dayOfWeekIso];
+        $ocupacion += $fecha->hour >= 20 ? 0.05 : ($fecha->hour <= 15 ? -0.08 : 0);
         $ocupacion += ($this->andresId && $servicio->participantes()->has($this->andresId)) ? 0.07 : 0;
         $ocupacion = max(0.15, min(1.0, $ocupacion));
 
@@ -469,16 +495,78 @@ class DemoSeeder extends Seeder
         return $candidatos->last()['modelo'];
     }
 
-    /** Crea una contratación realizada con sus canciones, pagos, reparto y (a veces) reseña. */
+    /** Día del mes con más peso para jueves a domingo, y una hora de inicio típica. */
+    private function fechaEnMes(\Carbon\CarbonInterface $mes): \Carbon\CarbonInterface
+    {
+        $pesos = [1 => 1, 2 => 1, 3 => 2, 4 => 3, 5 => 5, 6 => 6, 7 => 3];
+        $dias = [];
+        for ($d = 1; $d <= $mes->daysInMonth; $d++) {
+            $dias = [...$dias, ...array_fill(0, $pesos[$mes->copy()->day($d)->dayOfWeekIso], $d)];
+        }
+
+        return $mes->copy()->day($dias[array_rand($dias)])->setTime([12, 15, 17, 19, 20, 21][mt_rand(0, 5)], [0, 30][mt_rand(0, 1)]);
+    }
+
+    /** Estacionalidad: bodas en mayo-junio y diciembre; eventos corporativos en diciembre. */
+    private function eventoDeTemporada(array $eventos, int $mes): string
+    {
+        if (in_array('Boda', $eventos, true) && in_array($mes, [5, 6], true) && mt_rand(1, 100) <= 45) {
+            return 'Boda';
+        }
+        if (in_array('Corporativo', $eventos, true) && $mes === 12 && mt_rand(1, 100) <= 55) {
+            return 'Corporativo';
+        }
+        if (in_array('Cumpleaños', $eventos, true) && in_array($mes, [1, 2], true) && mt_rand(1, 100) <= 30) {
+            return 'Cumpleaños';
+        }
+
+        return $eventos[array_rand($eventos)];
+    }
+
+    /**
+     * Crea una contratación del historial. La mayoría termina realizada (con canciones, pagos, reparto y a veces reseña);
+     * algunas fueron rechazadas por el músico o canceladas por el cliente. Guarda cuándo se pidió y cuándo se respondió.
+     */
     private function realizada(Servicio $servicio, \Carbon\CarbonInterface $fecha, string $evento, float $horas): void
     {
         $monto = $servicio->cotizar($horas);
         $cliente = $this->clientes[mt_rand(0, count($this->clientes) - 1)];
 
         $ciudadId = $servicio->esDeBanda() ? $servicio->banda->ciudad_id : $servicio->musico->ciudad_id;
+        $tocaAndres = $this->andresId && $servicio->participantes()->has($this->andresId);
+
+        // Cuándo se pidió y cuánto tardó el músico en responder (Andrés responde más rápido).
+        $pedida = $fecha->copy()->subDays(mt_rand(10, 45))->setTime(mt_rand(8, 22), mt_rand(0, 59));
+        $respondida = $pedida->copy()->addMinutes($tocaAndres ? mt_rand(30, 20 * 60) : mt_rand(90, 72 * 60));
+
+        // Desenlace: rechazada por el músico o cancelada por el cliente (cancela más si el músico tardó en responder).
+        $tardo = $pedida->diffInHours($respondida) >= 24;
+        $tiro = mt_rand(1, 100);
+        $estado = match (true) {
+            $tiro <= ($tocaAndres ? 4 : 10) => Estado::Rechazada,
+            $tiro <= ($tocaAndres ? 4 : 10) + ($tardo ? 15 : 4) => Estado::Cancelada,
+            default => Estado::Realizada,
+        };
+        if ($estado !== Estado::Realizada) {
+            Contratacion::forceCreate([
+                'cliente_id' => $cliente->id, 'servicio_id' => $servicio->id, 'tipo_evento_id' => $this->tiposEvento[$evento],
+                'ciudad_id' => $ciudadId, 'fecha_evento' => $fecha->toDateString(), 'hora_inicio' => $fecha->format('H:i'),
+                'horas' => $horas, 'direccion' => 'Dirección del evento', 'monto_total' => $monto,
+                'comision' => round($monto * config('musiconecta.comision'), 2), 'estado' => $estado,
+                // Algunas cancelaciones ocurren antes de que el músico responda.
+                'respondida_en' => $estado === Estado::Cancelada && mt_rand(0, 1) ? null : $respondida,
+                'created_at' => $pedida, 'updated_at' => $respondida,
+            ]);
+
+            return;
+        }
+
         $local = $this->elegirLocal($servicio, $ciudadId, $evento);
 
-        $c = Contratacion::create([
+        $c = Contratacion::forceCreate([
+            'created_at' => $pedida,
+            'updated_at' => $fecha,
+            'respondida_en' => $respondida,
             'cliente_id' => $cliente->id,
             'servicio_id' => $servicio->id,
             'tipo_evento_id' => $this->tiposEvento[$evento],

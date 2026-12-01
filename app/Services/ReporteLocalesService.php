@@ -92,6 +92,7 @@ class ReporteLocalesService
         return [
             'ciudad' => $ciudad,
             'genero' => $genero,
+            'horarios' => $this->horarios($genero ? $filas->where('genero_id', $genero->id) : $filas, $genero),
             'meses' => $meses,
             'ranking' => $ranking,
             'perfil' => $perfil->map(fn ($p) => $p * 100),
@@ -118,7 +119,7 @@ class ReporteLocalesService
             ->where('l.ciudad_id', $ciudad->id)
             ->where('c.fecha_evento', '>=', $desde->toDateString())
             ->where('c.fecha_evento', '<', $hasta->copy()->addDay()->toDateString())
-            ->select(['c.id', 'c.fecha_evento', 'c.monto_total', 'c.comision', 'c.asistentes', 'l.id as local_id', 'l.capacidad', 'g.id as genero_id', 'g.nombre as genero'])
+            ->select(['c.id', 'c.fecha_evento', 'c.hora_inicio', 'c.monto_total', 'c.comision', 'c.asistentes', 'l.id as local_id', 'l.capacidad', 'g.id as genero_id', 'g.nombre as genero'])
             ->get()
             ->map(function ($f) {
                 $f->mes = substr($f->fecha_evento, 0, 7);
@@ -127,6 +128,84 @@ class ReporteLocalesService
 
                 return $f;
             });
+    }
+
+    public const DIAS = [1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'];
+
+    public const FRANJAS = ['mediodia' => 'Mediodía (12–16 h)', 'tarde' => 'Tarde (16–19 h)', 'noche' => 'Noche (19–21 h)', 'tarde_noche' => 'Desde las 21 h'];
+
+    public static function franja(string $hora): string
+    {
+        $h = (int) substr($hora, 0, 2);
+
+        return match (true) {
+            $h < 16 => 'mediodia',
+            $h < 19 => 'tarde',
+            $h < 21 => 'noche',
+            default => 'tarde_noche',
+        };
+    }
+
+    /**
+     * (m) Mejor día y horario: para el género elegido, en los locales de la ciudad, agrupa las tocadas por
+     * día de la semana × franja horaria y calcula su ocupación promedio (asistentes ÷ aforo), cantidad y pago.
+     * Una celda se considera confiable con al menos 3 tocadas con asistencia.
+     */
+    private function horarios(Collection $delGenero, ?Genero $genero): array
+    {
+        $celda = function (Collection $x) {
+            $conAforo = $x->whereNotNull('ocupacion');
+
+            return [
+                'n' => $x->count(),
+                'ocupacion' => $conAforo->count() ? $conAforo->avg('ocupacion') : null,
+                'pago' => $x->count() ? $x->avg('neto') : null,
+                'confiable' => $conAforo->count() >= 3,
+            ];
+        };
+        $agrupar = fn (Collection $filas) => $filas->map(function ($f) {
+            $f->dia = Carbon::parse($f->fecha_evento)->dayOfWeekIso;
+            $f->franja = self::franja($f->hora_inicio);
+
+            return $f;
+        });
+        $delGenero = $agrupar($delGenero);
+
+        $grid = [];
+        $lista = collect();
+        foreach (self::DIAS as $d => $nombreDia) {
+            foreach (self::FRANJAS as $k => $nombreFranja) {
+                $grid[$d][$k] = $celda($delGenero->where('dia', $d)->where('franja', $k));
+                $lista->push(['dia' => $nombreDia, 'franja' => $nombreFranja] + $grid[$d][$k]);
+            }
+        }
+        $porDia = collect(self::DIAS)->map(fn ($nombre, $d) => ['dia' => $nombre] + $celda($delGenero->where('dia', $d)))->values();
+
+        $confiables = $lista->where('confiable', true);
+        $mejores = $confiables->sortByDesc('ocupacion')->take(3)->values();
+        $peor = $confiables->sortBy('ocupacion')->first();
+        $nombre = $genero ? mb_strtolower($genero->nombre) : 'la música';
+
+        if ($mejores->isEmpty()) {
+            $conclusion = 'Todavía no hay suficientes tocadas de '.e($nombre).' con asistencia registrada para recomendar un día y horario.';
+        } else {
+            $m = $mejores->first();
+            $conclusion = 'Para la '.e($nombre).', el mejor momento es el <b>'.mb_strtolower($m['dia']).' '.mb_strtolower($m['franja']).'</b>: los locales se llenan al '.pct($m['ocupacion'], 0)
+                .' ('.$m['n'].' tocadas)';
+            if ($peor && $peor['ocupacion'] < $m['ocupacion'] - 10) {
+                $conclusion .= ', frente al '.pct($peor['ocupacion'], 0).' del '.mb_strtolower($peor['dia']).' '.mb_strtolower($peor['franja']);
+            }
+            $diaTop = $porDia->sortByDesc('n')->first();
+            $conclusion .= '. El día con más contrataciones es el <b>'.mb_strtolower($diaTop['dia']).'</b> ('.$diaTop['n'].').';
+        }
+
+        return [
+            'grid' => $grid,
+            'por_dia' => $porDia,
+            'mejores' => $mejores,
+            'total' => $delGenero->count(),
+            'conclusion' => $conclusion,
+        ];
     }
 
     private function indicadores(Local $local, Collection $f, Collection $mias, ?int $miGeneroId, Collection $perfil): array
