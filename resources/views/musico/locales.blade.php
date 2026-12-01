@@ -3,6 +3,7 @@
 
 @php
     $colores = ['#5b4fd8', '#0ea5e9', '#16a34a', '#f59e0b', '#db2777'];
+    $nombreGenero = mb_strtolower($r['genero']->nombre);
     $c = $r['comparados'];
     $etiquetas = array_map('mes_corto', $r['meses']);
 
@@ -46,7 +47,10 @@
         ['Pago promedio por evento', 'pago', 'dinero', true],
         ['Género que más suena', 'genero_dominante', 'texto', null],
         ['Géneros distintos', 'generos', 'entero', null],
-        ['Presencia de '.mb_strtolower($musico->generoPrincipal->nombre), 'mi_genero', 'pct', true],
+        ['Contrataciones de '.$nombreGenero, 'genero_n', 'entero', true],
+        ['Presencia de '.$nombreGenero, 'mi_genero', 'pct', true],
+        ['Ocupación con '.$nombreGenero, 'genero_ocupacion', 'pct', true],
+        ['Pago con '.$nombreGenero, 'genero_pago', 'dinero', true],
         ['Veces que tocaste ahí', 'mis_tocadas', 'entero', null],
     ];
     $formato = fn ($v, $f) => $v === null ? '—' : match ($f) {
@@ -61,11 +65,19 @@
 <form id="filtros" method="GET" class="card mt-6 space-y-4">
     @include('partials.ubicacion', ['ciudadId' => $r['ciudad']->id])
     <div class="flex flex-wrap items-end gap-4">
+        <div>
+            <label class="label" for="genero_id">Género a comparar</label>
+            <select class="input w-56" name="genero_id" id="genero_id">
+                @foreach ($generos as $g)
+                    <option value="{{ $g->id }}" @selected($r['genero']->id === $g->id)>{{ $g->nombre }}{{ $g->id === $musico->genero_principal_id ? ' (tu género)' : '' }}</option>
+                @endforeach
+            </select>
+        </div>
         <div><label class="label">Desde</label><input class="input" type="date" name="desde" value="{{ $desde->toDateString() }}"></div>
         <div><label class="label">Hasta</label><input class="input" type="date" name="hasta" value="{{ $hasta->toDateString() }}"></div>
         <button class="btn btn-primary">Comparar</button>
         <a href="{{ route('musico.locales') }}" class="btn btn-light">Restablecer</a>
-        <p class="text-xs text-slate-500">Marca hasta {{ \App\Services\ReporteLocalesService::MAX_COMPARAR }} locales en la tabla de abajo. Si no eliges, se comparan los 4 con mayor match contigo.</p>
+        <p class="text-xs text-slate-500">Marca hasta {{ \App\Services\ReporteLocalesService::MAX_COMPARAR }} locales en la tabla de abajo. Si no eliges, se comparan los 4 con mayor match contigo (o, si eliges otro género, los 4 donde más se toca).</p>
     </div>
 </form>
 
@@ -173,7 +185,7 @@
             <button form="filtros" class="btn btn-primary btn-sm">Comparar seleccionados</button>
         </div>
         <table class="tabla mt-4">
-            <thead><tr><th class="w-10"></th><th class="text-right">Match</th><th>Local</th><th>Tipo</th><th class="text-right">Aforo</th><th class="text-right">Contrat.</th><th class="text-right">Ocupación</th><th class="text-right">Pago prom.</th><th>Género que más suena</th><th class="text-right">Tu género</th></tr></thead>
+            <thead><tr><th class="w-10"></th><th class="text-right">Match</th><th>Local</th><th>Tipo</th><th class="text-right">Aforo</th><th class="text-right">Contrat.</th><th class="text-right">Ocupación</th><th class="text-right">Pago prom.</th><th>Género que más suena</th><th class="text-right">% {{ $r['genero']->nombre }}</th></tr></thead>
             <tbody>
             @foreach ($r['ranking'] as $l)
                 <tr @class(['bg-marca-50' => in_array($l['id'], $r['elegidos'])])>

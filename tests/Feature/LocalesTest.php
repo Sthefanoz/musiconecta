@@ -225,7 +225,24 @@ class LocalesTest extends TestCase
             ->comparar($this->quito, Carbon::parse('2026-09-01'), Carbon::parse('2026-10-31'), [$bar->id, $vacio->id, $otro->id], $yo);
         $this->assertSame(['Bar', 'Vacío'], $r2['comparados']->pluck('nombre')->all());
 
-        // La página responde y valida el máximo de locales a comparar.
+        // Elegir otro género: los indicadores del género cambian (salsa), el match no (depende del perfil del músico).
+        $salsa = Genero::where('nombre', 'Salsa')->first();
+        $r3 = app(\App\Services\ReporteLocalesService::class)
+            ->comparar($this->quito, Carbon::parse('2026-09-01'), Carbon::parse('2026-10-31'), [], $yo, $salsa);
+        $barS = $r3['ranking']->firstWhere('nombre', 'Bar');
+        $peS = $r3['ranking']->firstWhere('nombre', 'Peña');
+        $this->assertSame('Salsa', $r3['genero']->nombre);
+        $this->assertEquals(100, $barS['mi_genero']);                         // el bar solo tuvo salsa
+        $this->assertSame(1, $barS['genero_n']);
+        $this->assertEquals(95, $barS['genero_ocupacion']);
+        $this->assertEquals(380, $barS['genero_pago']);
+        $this->assertEqualsWithDelta(100 / 3, $peS['mi_genero'], 0.01);        // 1 de 3 en la peña fue salsa
+        $this->assertSame(70, $peS['match']);                                   // el match no cambia
+        $this->assertSame('Bar', $r3['comparados']->first()['nombre']);         // por defecto: donde más se toca salsa
+        $this->assertStringContainsString('Para la salsa, donde más se toca es <b>Bar</b>', $r3['conclusion']);
+
+        // La página responde con el selector de género y valida el máximo de locales a comparar.
+        $this->actingAs($yo->user)->get('/musico/locales?genero_id='.$salsa->id)->assertOk()->assertSee('Contrataciones de salsa');
         $this->actingAs($yo->user)->get('/musico/locales')->assertOk()->assertSee('Lado a lado');
         $this->get('/musico/locales?'.http_build_query(['locales' => [1, 2, 3, 4, 5, 6]]))->assertSessionHasErrors('locales');
     }

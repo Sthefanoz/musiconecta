@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\EstadoContratacion;
 use App\Models\Ciudad;
+use App\Models\Genero;
 use App\Models\Local;
 use App\Models\Musico;
 use Carbon\CarbonPeriod;
@@ -23,8 +24,12 @@ class ReporteLocalesService
 {
     public const MAX_COMPARAR = 5;
 
-    public function comparar(Ciudad $ciudad, Carbon $desde, Carbon $hasta, array $localIds = [], ?Musico $musico = null): array
+    /**
+     * @param  Genero|null  $genero  Género a comparar entre locales (por defecto, el género principal del músico).
+     */
+    public function comparar(Ciudad $ciudad, Carbon $desde, Carbon $hasta, array $localIds = [], ?Musico $musico = null, ?Genero $genero = null): array
     {
+        $genero ??= $musico?->generoPrincipal;
         $desde = $desde->copy()->startOfDay();
         $hasta = $hasta->copy()->endOfDay();
         $meses = collect(CarbonPeriod::create($desde->copy()->startOfMonth(), '1 month', $hasta->copy()->startOfMonth()))
@@ -34,7 +39,7 @@ class ReporteLocalesService
         $mias = $musico
             ? DB::table('repartos')->where('musico_id', $musico->id)->whereIn('contratacion_id', $filas->pluck('id'))->pluck('contratacion_id')->flip()
             : collect();
-        $miGeneroId = $musico?->genero_principal_id;
+        $miGeneroId = $genero?->id;
 
         // Perfil musical del músico según sus últimas 20 tocadas (base del % de match).
         [$perfil, $nUltimas] = $musico ? ReporteMusicoService::perfilUltimasTocadas($musico, $hasta) : [collect(), 0];
@@ -48,12 +53,14 @@ class ReporteLocalesService
         $recomendados = $perfil->isEmpty() ? collect() : $ranking
             ->filter(fn ($l) => $l['afinidad'] > 0 && $l['match'] >= 50 && $l['mis_tocadas'] === 0)->take(3)->values();
 
-        // Locales a comparar: los elegidos (de esta ciudad) o, por defecto, los 4 primeros del ranking.
+        // Locales a comparar: los elegidos (de esta ciudad) o, por defecto, los 4 de mayor match si el género es el suyo,
+        // o los 4 donde más se toca el género elegido si es otro.
+        $esSuGenero = ! $musico || ! $genero || $genero->id === $musico->genero_principal_id;
         $elegidos = collect($localIds)->map(fn ($id) => (int) $id)->intersect($locales->pluck('id'))->take(self::MAX_COMPARAR)->values();
         if ($elegidos->isEmpty()) {
-            $elegidos = $ranking->take(4)->pluck('id');
+            $elegidos = ($esSuGenero ? $ranking : $ranking->sortByDesc(fn ($l) => [$l['genero_n'], $l['mi_genero'] ?? 0]))->take(4)->pluck('id')->values();
         }
-        $comparados = $ranking->whereIn('id', $elegidos)->values();
+        $comparados = $elegidos->map(fn ($id) => $ranking->firstWhere('id', $id))->filter()->values();
 
         // Series por mes (un dataset por local, siempre en el mismo orden → mismo color en todos los gráficos).
         $porMes = fn (string $metrica) => $comparados->map(fn ($l) => [
@@ -84,6 +91,7 @@ class ReporteLocalesService
 
         return [
             'ciudad' => $ciudad,
+            'genero' => $genero,
             'meses' => $meses,
             'ranking' => $ranking,
             'perfil' => $perfil->map(fn ($p) => $p * 100),
@@ -94,7 +102,7 @@ class ReporteLocalesService
             'contrataciones_mes' => $porMes('n'),
             'ocupacion_mes' => $porMes('ocupacion'),
             'mezcla' => $mezcla,
-            'conclusion' => $this->conclusion($comparados, $musico, $recomendados, $perfil, $nUltimas),
+            'conclusion' => $this->conclusion($comparados, $musico, $recomendados, $perfil, $nUltimas, $genero),
         ];
     }
 
@@ -146,13 +154,35 @@ class ReporteLocalesService
             'pago' => $f->count() ? $f->avg('neto') : null,
             'genero_dominante' => $mezcla->keys()->first(),
             'generos' => $mezcla->count(),
+            // Indicadores del género elegido en este local.
             'mi_genero' => $f->count() ? $delGenero->count() / $f->count() * 100 : null,
+            'genero_n' => $delGenero->count(),
+            'genero_ocupacion' => ($x = $delGenero->whereNotNull('ocupacion'))->count() ? $x->avg('ocupacion') : null,
+            'genero_pago' => $delGenero->count() ? $delGenero->avg('neto') : null,
             'mis_tocadas' => $f->filter(fn ($x) => $mias->has($x->id))->count(),
         ];
     }
 
-    private function conclusion(Collection $c, ?Musico $musico, Collection $recomendados, Collection $perfil, int $nUltimas): string
+    private function conclusion(Collection $c, ?Musico $musico, Collection $recomendados, Collection $perfil, int $nUltimas, ?Genero $genero = null): string
     {
+        // Conclusión del género elegido entre los locales comparados.
+        $delGenero = '';
+        if ($genero) {
+            $nombre = e(mb_strtolower($genero->nombre));
+            $conGenero = $c->where('genero_n', '>', 0);
+            if ($conGenero->isEmpty()) {
+                $delGenero = ' Ninguno de los locales comparados tuvo '.$nombre.' en el período.';
+            } else {
+                $mas = $conGenero->sortByDesc('genero_n')->first();
+                $delGenero = ' Para la '.$nombre.', donde más se toca es <b>'.e($mas['nombre']).'</b> ('.$mas['genero_n'].' veces, '.pct($mas['mi_genero'], 0).' de su música)';
+                $llena = $conGenero->whereNotNull('genero_ocupacion')->sortByDesc('genero_ocupacion')->first();
+                if ($llena) {
+                    $delGenero .= ($llena['id'] === $mas['id'] ? ' y también es donde más se llena' : ' y donde más se llena es <b>'.e($llena['nombre']).'</b>')
+                        .' ('.pct($llena['genero_ocupacion'], 0).')';
+                }
+                $delGenero .= '.';
+            }
+        }
         $match = '';
         if ($recomendados->isNotEmpty()) {
             $r = $recomendados->first();
@@ -163,7 +193,7 @@ class ReporteLocalesService
 
         $conDatos = $c->where('n', '>', 0);
         if ($conDatos->count() < 2) {
-            return 'Elige al menos dos locales con contrataciones en el período para compararlos.'.$match;
+            return 'Elige al menos dos locales con contrataciones en el período para compararlos.'.$delGenero.$match;
         }
 
         $activo = $conDatos->sortByDesc('n')->first();
@@ -181,6 +211,6 @@ class ReporteLocalesService
             $texto .= ' Entre los comparados, tu mayor match es <b>'.e($mejor['nombre']).'</b> ('.$mejor['match'].' %).';
         }
 
-        return $texto.$match;
+        return $texto.$delGenero.$match;
     }
 }
