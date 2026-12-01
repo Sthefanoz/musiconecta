@@ -52,6 +52,18 @@
         </div>
 
         <div class="mt-4">
+            <label class="label" for="local_id">Local</label>
+            <select class="input" name="local_id" id="local_id" data-local data-url="{{ url('/ubicacion/ciudades/__ID__/locales') }}">
+                <option value="">Otro lugar (casa, oficina, local no registrado)</option>
+                @foreach ($locales as $l)
+                    <option value="{{ $l->id }}" data-direccion="{{ $l->direccion }}" @selected(old('local_id') == $l->id)>{{ $l->nombre }} · {{ $l->tipo }}</option>
+                @endforeach
+            </select>
+            @error('local_id')<p class="error">{{ $message }}</p>@enderror
+            <p class="mt-1 text-xs text-slate-500">Se cargan los locales registrados en la ciudad elegida. Al escoger uno se completa la dirección.</p>
+        </div>
+
+        <div class="mt-4">
             <label class="label" for="direccion">Dirección</label>
             <input class="input" name="direccion" id="direccion" value="{{ old('direccion') }}" placeholder="Ej.: Hacienda La Carriona, Sangolquí" required>
         </div>

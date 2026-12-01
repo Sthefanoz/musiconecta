@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Support\Ubicacion;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class SolicitarContratacionRequest extends FormRequest
 {
@@ -17,6 +18,11 @@ class SolicitarContratacionRequest extends FormRequest
         return [
             'tipo_evento_id' => ['required', 'exists:tipos_evento,id'],
             ...Ubicacion::reglas($this),
+            // Opcional; si se elige, debe ser un local activo de la ciudad seleccionada.
+            'local_id' => [
+                'nullable', 'integer',
+                Rule::exists('locales', 'id')->where('ciudad_id', (int) $this->input('ciudad_id'))->where('activo', true),
+            ],
             'fecha_evento' => ['required', 'date', 'after_or_equal:today'],
             'hora_inicio' => ['required', 'date_format:H:i'],
             'horas' => ['required', 'numeric', 'min:0.5', 'max:12'],
@@ -28,7 +34,7 @@ class SolicitarContratacionRequest extends FormRequest
 
     public function messages(): array
     {
-        return Ubicacion::mensajes();
+        return Ubicacion::mensajes() + ['local_id.exists' => 'El local elegido no pertenece a la ciudad seleccionada.'];
     }
 
     public function attributes(): array

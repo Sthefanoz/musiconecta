@@ -8,6 +8,7 @@ use App\Models\Cancion;
 use App\Models\Ciudad;
 use App\Models\Contratacion;
 use App\Models\Genero;
+use App\Models\Local;
 use App\Models\Musico;
 use App\Models\Servicio;
 use App\Models\TipoEvento;
@@ -164,6 +165,26 @@ class DemoSeeder extends Seeder
             $extra[] = [$this->servicio($m, null, 'Serenata', 'Serenata', mt_rand(7, 15) * 10, 1), 0.8];
         }
 
+        // Escena de Quito con otros géneros: da variedad a los locales para la comparativa "Dónde tocar".
+        $escenaQuito = [
+            ['Quito Salsa Club', 'Salsa', ['Vivir mi vida', 'Yo no sé mañana', 'Idilio'], 2.2],
+            ['Los Rockeros del Sur', 'Rock en español', ['Lamento boliviano', 'De música ligera', 'Persiana americana'], 2.0],
+            ['Valeria Jazz Trío', 'Jazz', ['Fly me to the moon', 'Autumn leaves'], 1.6],
+            ['Bolero de Barrio', 'Bolero', ['Bésame mucho', 'Sabor a mí', 'Somos novios', 'Perfidia'], 1.8],
+            ['Camila Pop', 'Pop', ['Te amo', 'Hoy tengo ganas de ti'], 1.4],
+            ['Cumbia Capital', 'Cumbia', ['La pollera colorá', 'Cariñito'], 1.8],
+            ['Mariachi Imperial', 'Mariachi', ['El rey', 'Cielito lindo', 'Hermoso cariño'], 1.5],
+        ];
+        foreach ($escenaQuito as [$nombre, $genero, $canciones, $factor]) {
+            $m = $this->musico($nombre, null, $genero, 'Quito', mt_rand(4, 15), mt_rand(0, 1) === 1, []);
+            $this->repertorio($m, $canciones);
+            $extra[] = [$this->servicio($m, null, 'Show en vivo', 'Show en vivo', mt_rand(30, 70) * 10, 2), $factor];
+        }
+
+        /* ---------- Locales donde se toca ---------- */
+        $this->andresId = $andres->id;
+        $this->crearLocales();
+
         /* ---------- Historial: los 14 meses completos anteriores al mes actual ---------- */
         $planes = [
             // [servicio, mín, máx por mes, tipos de evento (ponderados), horas posibles]
@@ -215,7 +236,7 @@ class DemoSeeder extends Seeder
         $this->svc->responder($c, true);
 
         // Confirmada a futuro
-        $c = $this->svc->solicitar($bar, $andinosShow, $this->datos($this->dia(18), '21:00', 3, 'Bar / restaurante', 'Bar La Ronda, La Floresta'),
+        $c = $this->svc->solicitar($bar, $andinosShow, $this->datos($this->dia(18), '21:00', 3, 'Bar / restaurante', '', 'Bar La Esquina Andina'),
             $this->ids(['El cóndor pasa', 'Vivir mi vida', 'Lamento boliviano']));
         $this->svc->responder($c, true);
         $this->svc->pagarAnticipo($c, 'transferencia');
@@ -321,16 +342,106 @@ class DemoSeeder extends Seeder
         return array_slice($lista, 0, $n);
     }
 
-    private function datos(string $fecha, string $hora, float $horas, string $evento, string $direccion): array
+    private function datos(string $fecha, string $hora, float $horas, string $evento, string $direccion, ?string $local = null): array
     {
+        $l = $local ? collect($this->locales)->flatten(1)->firstWhere('modelo.nombre', $local)['modelo'] : null;
+
         return [
             'tipo_evento_id' => $this->tiposEvento[$evento],
             'ciudad_id' => $this->ciudades['Quito'],
+            'local_id' => $l?->id,
             'fecha_evento' => $fecha,
             'hora_inicio' => $hora,
             'horas' => $horas,
-            'direccion' => $direccion,
+            'direccion' => $l?->direccion ?? $direccion,
         ];
+    }
+
+    /* ---------- Locales ---------- */
+
+    /** Locales de demostración: [ciudad, nombre, tipo, dirección, capacidad, géneros que suelen sonar ahí]. */
+    private const LOCALES = [
+        ['Quito', 'Peña Bohemia Quiteña', 'Peña', 'La Ronda, calle Juan de Dios Morales', 120, ['Pasillo', 'Música andina', 'Bolero']],
+        ['Quito', 'Peña El Chagra', 'Peña', 'Guápulo, calle Camino de Orellana', 90, ['Música andina', 'Sanjuanito', 'Pasillo']],
+        ['Quito', 'Bar La Esquina Andina', 'Bar', 'La Floresta, calle Ruiz de Castilla', 80, ['Música andina', 'Rock en español']],
+        ['Quito', 'Jazz Café Carolina', 'Café cultural', 'Av. República y Diego de Almagro', 60, ['Jazz', 'Balada', 'Bolero']],
+        ['Quito', 'Rooftop Cumbre', 'Bar', 'La Mariscal, calle Foch', 150, ['Rock en español', 'Pop', 'Salsa']],
+        ['Quito', 'Hotel Mirador del Pichincha', 'Hotel', 'Av. 12 de Octubre y Cordero', 300, ['Música andina', 'Bolero', 'Pasillo', 'Jazz']],
+        ['Quito', 'Restaurante Los Arrieros', 'Restaurante', 'Cumbayá, Av. Pampite', 120, ['Música andina', 'Mariachi', 'Bolero']],
+        ['Quito', 'Salón Jardín Imperial', 'Salón de eventos', 'Tumbaco, vía Interoceánica', 400, ['Bolero', 'Pasillo', 'Balada', 'Mariachi']],
+        ['Quito', 'Salsoteca Mitad del Mundo', 'Discoteca', 'La Mariscal, calle Calama', 250, ['Salsa', 'Cumbia']],
+        ['Guayaquil', 'Malecón Bar', 'Bar', 'Malecón Simón Bolívar', 150, ['Salsa', 'Balada', 'Pop']],
+        ['Guayaquil', 'Salsoteca El Puerto', 'Discoteca', 'Urdesa, Av. Víctor Emilio Estrada', 300, ['Salsa', 'Cumbia']],
+        ['Guayaquil', 'Hotel Río Guayas', 'Hotel', 'Av. 9 de Octubre', 350, ['Balada', 'Bolero', 'Jazz']],
+        ['Cuenca', 'Peña El Barranco', 'Peña', 'Calle Larga', 100, ['Pasillo', 'Música andina', 'Rock en español']],
+        ['Cuenca', 'Café Tomebamba', 'Café cultural', 'Centro histórico, calle Presidente Córdova', 50, ['Jazz', 'Pasillo']],
+        ['Loja', 'Teatro Lojano de la Música', 'Teatro', 'Calle Bolívar', 500, ['Jazz', 'Música clásica', 'Pasillo']],
+        ['Ambato', 'Bar La Cumbia Ambateña', 'Bar', 'Av. Cevallos', 120, ['Cumbia']],
+        ['Manta', 'Hotel Puerto Manta', 'Hotel', 'Malecón de Manta', 200, ['Bolero', 'Balada']],
+    ];
+
+    /** Locales donde Andrés nunca ha tocado en la demo: su género tiene demanda ahí y deben aparecer como recomendados. */
+    private const SIN_ANDRES = ['Peña El Chagra', 'Hotel Mirador del Pichincha'];
+
+    /** Tipos de local donde ocurre cada tipo de evento y probabilidad de que el evento sea en un local registrado. */
+    private const LOCAL_POR_EVENTO = [
+        'Bar / restaurante' => [['Bar', 'Peña', 'Restaurante', 'Café cultural', 'Discoteca'], 100],
+        'Corporativo' => [['Hotel', 'Salón de eventos', 'Restaurante', 'Teatro'], 75],
+        'Boda' => [['Salón de eventos', 'Hotel', 'Restaurante'], 70],
+        'Aniversario' => [['Restaurante', 'Hotel', 'Peña'], 40],
+        'Cumpleaños' => [['Restaurante', 'Bar', 'Peña', 'Salón de eventos'], 30],
+    ];
+
+    /** @var array<int, array<int, array{modelo: Local, afines: int[]}>> locales por ciudad */
+    private array $locales = [];
+
+    private ?int $andresId = null;
+
+    private function crearLocales(): void
+    {
+        foreach (self::LOCALES as [$ciudad, $nombre, $tipo, $direccion, $capacidad, $generos]) {
+            $local = Local::create([
+                'ciudad_id' => $this->ciudades[$ciudad],
+                'nombre' => $nombre,
+                'tipo' => $tipo,
+                'direccion' => $direccion,
+                'capacidad' => $capacidad,
+            ]);
+            $this->locales[$this->ciudades[$ciudad]][] = [
+                'modelo' => $local,
+                'afines' => array_map(fn ($g) => $this->generos[$g], $generos),
+            ];
+        }
+    }
+
+    /** Elige un local de la ciudad según el tipo de evento, con más peso para los locales afines al género. */
+    private function elegirLocal(Servicio $servicio, int $ciudadId, string $evento): ?Local
+    {
+        [$tipos, $probabilidad] = self::LOCAL_POR_EVENTO[$evento] ?? [[], 0];
+        if (! $tipos || mt_rand(1, 100) > $probabilidad) {
+            return null;
+        }
+
+        $genero = $servicio->esDeBanda() ? $servicio->banda->genero_id : $servicio->musico->genero_principal_id;
+        $tocaAndres = $this->andresId && $servicio->participantes()->has($this->andresId);
+
+        $candidatos = collect($this->locales[$ciudadId] ?? [])
+            ->filter(fn ($l) => in_array($l['modelo']->tipo, $tipos, true))
+            ->reject(fn ($l) => $tocaAndres && in_array($l['modelo']->nombre, self::SIN_ANDRES, true))
+            ->values();
+        if ($candidatos->isEmpty()) {
+            return null;
+        }
+
+        $pesos = $candidatos->map(fn ($l) => in_array($genero, $l['afines'], true) ? 12 : 1)->all();
+        $tiro = mt_rand(1, array_sum($pesos));
+        foreach ($pesos as $i => $peso) {
+            if (($tiro -= $peso) <= 0) {
+                return $candidatos[$i]['modelo'];
+            }
+        }
+
+        return $candidatos->last()['modelo'];
     }
 
     /** Crea una contratación realizada con sus canciones, pagos, reparto y (a veces) reseña. */
@@ -339,15 +450,19 @@ class DemoSeeder extends Seeder
         $monto = $servicio->cotizar($horas);
         $cliente = $this->clientes[mt_rand(0, count($this->clientes) - 1)];
 
+        $ciudadId = $servicio->esDeBanda() ? $servicio->banda->ciudad_id : $servicio->musico->ciudad_id;
+        $local = $this->elegirLocal($servicio, $ciudadId, $evento);
+
         $c = Contratacion::create([
             'cliente_id' => $cliente->id,
             'servicio_id' => $servicio->id,
             'tipo_evento_id' => $this->tiposEvento[$evento],
-            'ciudad_id' => $servicio->esDeBanda() ? $servicio->banda->ciudad_id : $servicio->musico->ciudad_id,
+            'ciudad_id' => $ciudadId,
+            'local_id' => $local?->id,
             'fecha_evento' => $fecha->toDateString(),
             'hora_inicio' => $fecha->format('H:i'),
             'horas' => $horas,
-            'direccion' => 'Dirección del evento',
+            'direccion' => $local?->direccion ?? 'Dirección del evento',
             'monto_total' => $monto,
             'comision' => round($monto * config('musiconecta.comision'), 2),
             'estado' => Estado::Realizada,

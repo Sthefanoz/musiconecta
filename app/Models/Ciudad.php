@@ -21,4 +21,9 @@ class Ciudad extends Model
     {
         return $this->hasMany(Musico::class);
     }
+
+    public function locales(): HasMany
+    {
+        return $this->hasMany(Local::class)->orderBy('nombre');
+    }
 }

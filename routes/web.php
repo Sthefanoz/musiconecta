@@ -14,6 +14,7 @@ Route::get('/', [BusquedaController::class, 'index'])->name('home');
 Route::get('/musicos/{musico}', [PerfilPublicoController::class, 'musico'])->name('musicos.show');
 Route::get('/bandas/{banda}', [PerfilPublicoController::class, 'banda'])->name('bandas.show');
 Route::get('/ubicacion/provincias/{provincia}/ciudades', [UbicacionController::class, 'ciudades'])->name('ubicacion.ciudades');
+Route::get('/ubicacion/ciudades/{ciudad}/locales', [UbicacionController::class, 'locales'])->name('ubicacion.locales');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -100,6 +101,13 @@ Route::middleware(['auth', 'rol:admin'])->prefix('admin')->name('admin.')->group
     Route::post('/ciudades', [Admin\CiudadController::class, 'store'])->name('ciudades.store');
     Route::put('/ciudades/{ciudad}', [Admin\CiudadController::class, 'update'])->name('ciudades.update');
     Route::delete('/ciudades/{ciudad}', [Admin\CiudadController::class, 'destroy'])->name('ciudades.destroy');
+
+    Route::get('/locales', [Admin\LocalController::class, 'index'])->name('locales.index');
+    Route::get('/locales/crear', [Admin\LocalController::class, 'create'])->name('locales.create');
+    Route::post('/locales', [Admin\LocalController::class, 'store'])->name('locales.store');
+    Route::get('/locales/{local}/editar', [Admin\LocalController::class, 'edit'])->name('locales.edit');
+    Route::put('/locales/{local}', [Admin\LocalController::class, 'update'])->name('locales.update');
+    Route::delete('/locales/{local}', [Admin\LocalController::class, 'destroy'])->name('locales.destroy');
 
     Route::get('/canciones', [Admin\CancionController::class, 'index'])->name('canciones.index');
     Route::post('/canciones', [Admin\CancionController::class, 'store'])->name('canciones.store');

@@ -133,8 +133,43 @@ function iniciarUbicacion() {
     });
 }
 
+/**
+ * Dropdown dependiente Ciudad → Local en la solicitud de contratación.
+ * Al cambiar la ciudad se cargan sus locales; al elegir un local se completa la dirección.
+ */
+function iniciarLocales() {
+    const local = document.querySelector('[data-local]');
+    if (!local) return;
+    const form = local.closest('form');
+    const ciudad = form.querySelector('[data-ciudad]');
+    const direccion = form.querySelector('[name="direccion"]');
+    const otro = local.options[0].text;
+
+    ciudad.addEventListener('change', async () => {
+        local.innerHTML = '';
+        local.add(new Option(otro, ''));
+        if (!ciudad.value) return;
+        try {
+            const r = await fetch(local.dataset.url.replace('__ID__', ciudad.value), { headers: { Accept: 'application/json' } });
+            (await r.json()).forEach((l) => {
+                const op = new Option(`${l.nombre} · ${l.tipo}`, l.id);
+                op.dataset.direccion = l.direccion;
+                local.add(op);
+            });
+        } catch {
+            /* si falla, queda "Otro lugar" */
+        }
+    });
+
+    local.addEventListener('change', () => {
+        const op = local.selectedOptions[0];
+        if (op && op.dataset.direccion) direccion.value = op.dataset.direccion;
+    });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     iniciarGraficos();
     iniciarDisponibilidad();
     iniciarUbicacion();
+    iniciarLocales();
 });

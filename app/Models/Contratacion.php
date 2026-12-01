@@ -16,7 +16,7 @@ class Contratacion extends Model
     protected $table = 'contrataciones';
 
     protected $fillable = [
-        'cliente_id', 'servicio_id', 'tipo_evento_id', 'ciudad_id', 'fecha_evento',
+        'cliente_id', 'servicio_id', 'tipo_evento_id', 'ciudad_id', 'local_id', 'fecha_evento',
         'hora_inicio', 'horas', 'direccion', 'monto_total', 'comision', 'estado',
     ];
 
@@ -49,6 +49,11 @@ class Contratacion extends Model
     public function ciudad(): BelongsTo
     {
         return $this->belongsTo(Ciudad::class);
+    }
+
+    public function local(): BelongsTo
+    {
+        return $this->belongsTo(Local::class);
     }
 
     public function canciones(): BelongsToMany

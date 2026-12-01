@@ -19,6 +19,7 @@
                 <div><dt class="text-slate-500">Fecha y hora</dt><dd class="font-medium">{{ $c->inicio()->format('d/m/Y H:i') }} – {{ $c->fin()->format('H:i') }}</dd></div>
                 <div><dt class="text-slate-500">Duración</dt><dd class="font-medium">{{ $c->horas + 0 }} h</dd></div>
                 <div><dt class="text-slate-500">Ciudad</dt><dd class="font-medium">{{ $c->ciudad->nombre }}</dd></div>
+                <div><dt class="text-slate-500">Local</dt><dd class="font-medium">{{ $c->local ? $c->local->nombre.' · '.$c->local->tipo : 'Otro lugar' }}</dd></div>
                 <div class="sm:col-span-2"><dt class="text-slate-500">Dirección</dt><dd class="font-medium">{{ $c->direccion }}</dd></div>
                 <div><dt class="text-slate-500">Cliente</dt><dd class="font-medium">{{ $c->cliente->name }}</dd></div>
                 <div><dt class="text-slate-500">Contacto</dt><dd class="font-medium">{{ $c->cliente->telefono ?? $c->cliente->email }}</dd></div>

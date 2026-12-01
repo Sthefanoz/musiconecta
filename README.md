@@ -58,6 +58,7 @@ El Core compara a cada músico con **los músicos de su mismo género principal 
 | Módulo (rol administrador) | Ruta | Cómo alimenta al Core |
 |---|---|---|
 | **Músicos** (CRUD + verificación; solo se eliminan si no tienen historial) | `/admin/musicos` | Género principal + ciudad definen el grupo de comparación (comparativa *g*). La cédula identifica a quién se le paga cada reparto. |
+| **Locales** (CRUD, con Provincia → Ciudad) | `/admin/locales` | Cada contratación registra el local donde se tocó: alimenta la comparativa *Dónde tocar* (*h*). |
 | **Canciones** (CRUD) | `/admin/canciones` | El estilo de cada canción reparte el ingreso en la comparativa *Repertorio solicitado* (*e*). Muestra cuántas veces se pidió cada una. |
 | **Ciudades** (CRUD, ligadas a provincia) | `/admin/ciudades` | Segmentan la comparación con el género. |
 | **Catálogos**: géneros, provincias, tipos de servicio, tipos de evento | `/admin/catalogos/{catálogo}` | Agrupan las comparativas *c* (servicio) y *f* (tipo de evento). |
@@ -89,6 +90,8 @@ Ninguna clave foránea se escribe a mano. Para la ciudad (que depende de la prov
    `GET /ubicacion/provincias/{provincia}/ciudades` (`UbicacionController`) y recarga el `<select>` de **ciudades** solo con las de esa provincia.
 3. En el servidor, `app/Support/Ubicacion.php` vuelve a comprobar que la ciudad **pertenezca** a la provincia (`Rule::exists('ciudades')->where('provincia_id', …)`), por si alguien manipula el formulario.
 
+En la solicitud de contratación hay además un segundo nivel, **Ciudad → Local**: al cambiar la ciudad se cargan sus locales (`GET /ubicacion/ciudades/{ciudad}/locales`) y el servidor rechaza un local de otra ciudad.
+
 El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: alta/edición de músicos (admin), perfil del músico, bandas y solicitud de contratación. El resto de relaciones (género, estilo, tipo de servicio, tipo de evento, provincia de una ciudad) también se eligen con dropdowns.
 
 ## El Core: comparativas
@@ -104,6 +107,7 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | e | Repertorio solicitado | Ingreso del estilo = IN·s_{k,e}/s_k; ranking y canciones que faltan en el repertorio |
 | f | Tipo de evento | Cantidad, ingreso, promedio y participación |
 | g | Comparación con su género | Promedio del grupo, diferencia %, posición (% que ganó menos) y percentil 75 |
+| h | Dónde tocar | Géneros tocados por mes en los locales de su ciudad (género del músico o banda), participación de su género en cada local, pago promedio, tendencia y locales recomendados donde aún no ha tocado |
 
 Cada comparativa termina con una **conclusión en lenguaje natural**. El flujo de contratación (`ContratacionService`) y la disponibilidad (`AgendaService`) generan los datos que el Core analiza.
 
@@ -126,7 +130,7 @@ database/              Migraciones y seeders
 
 ## Modelo de datos
 
-`users` · `musicos` (con `cedula` única) · `musico_genero` · `bandas` · `banda_musico` (instrumento, porcentaje) · `canciones` · `repertorio` · `servicios` · `contrataciones` · `contratacion_cancion` · `repartos` · `pagos` · `resenas` · `bloqueos_agenda` · catálogos `generos`, `provincias`, `ciudades` (→ provincia), `tipos_servicio`, `tipos_evento`.
+`users` · `musicos` (con `cedula` única) · `musico_genero` · `bandas` · `banda_musico` (instrumento, porcentaje) · `canciones` · `repertorio` · `servicios` · `contrataciones` · `contratacion_cancion` · `repartos` · `pagos` · `resenas` · `bloqueos_agenda` · `locales` (→ ciudad; las contrataciones tienen `local_id` opcional) · catálogos `generos`, `provincias`, `ciudades` (→ provincia), `tipos_servicio`, `tipos_evento`.
 
 Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); flujo solicitada → aceptada → confirmada → realizada; la solicitud solo se registra si todos los integrantes están disponibles; los porcentajes de una banda deben sumar 100 %; pagos simulados.
 
@@ -136,4 +140,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-21 pruebas / 122 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+27 pruebas / 156 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.

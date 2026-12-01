@@ -34,6 +34,7 @@ class PanelController extends Controller
             'repertorio' => $r->repertorioSolicitado(),
             'eventos' => $r->ingresosPorTipoEvento(),
             'genero' => $r->comparacionConSuGenero(),
+            'locales' => $r->dondeTocar(),
         ]);
     }
 }

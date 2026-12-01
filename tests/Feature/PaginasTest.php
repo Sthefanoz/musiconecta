@@ -61,7 +61,7 @@ class PaginasTest extends TestCase
 
         // Admin
         $this->actingAs($admin);
-        foreach (['/admin', '/admin/musicos', '/admin/musicos/crear', "/admin/musicos/{$musico->id}/editar", '/admin/canciones', '/admin/ciudades',
+        foreach (['/admin', '/admin/musicos', '/admin/musicos/crear', "/admin/musicos/{$musico->id}/editar", '/admin/canciones', '/admin/ciudades', '/admin/locales', '/admin/locales/crear',
             '/admin/catalogos/generos', '/admin/catalogos/provincias', '/admin/catalogos/tipos-servicio', '/admin/catalogos/tipos-evento'] as $url) {
             $this->get($url)->assertOk();
         }

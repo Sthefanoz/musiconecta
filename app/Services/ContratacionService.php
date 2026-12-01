@@ -58,6 +58,7 @@ class ContratacionService
                 'servicio_id' => $servicio->id,
                 'tipo_evento_id' => $datos['tipo_evento_id'],
                 'ciudad_id' => $datos['ciudad_id'],
+                'local_id' => $datos['local_id'] ?? null,
                 'fecha_evento' => $datos['fecha_evento'],
                 'hora_inicio' => $datos['hora_inicio'],
                 'horas' => $horas,

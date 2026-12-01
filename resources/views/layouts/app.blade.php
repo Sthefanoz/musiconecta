@@ -45,6 +45,7 @@
                 @elseif ($user->esAdmin())
                     <a href="{{ route('admin.dashboard') }}" class="{{ $link('', 'admin.dashboard') }}">Resumen</a>
                     <a href="{{ route('admin.musicos.index') }}" class="{{ $link('', 'admin.musicos.*') }}">Músicos</a>
+                    <a href="{{ route('admin.locales.index') }}" class="{{ $link('', 'admin.locales.*') }}">Locales</a>
                     <a href="{{ route('admin.canciones.index') }}" class="{{ $link('', 'admin.canciones.*') }}">Canciones</a>
                     <a href="{{ route('admin.ciudades.index') }}" class="{{ $link('', 'admin.ciudades.*') }}">Ciudades</a>
                     <a href="{{ route('admin.catalogos.index', 'generos') }}" class="{{ $link('', 'admin.catalogos.*') }}">Catálogos</a>

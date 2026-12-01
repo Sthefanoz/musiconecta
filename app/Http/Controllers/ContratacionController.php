@@ -7,6 +7,7 @@ use App\Exceptions\ReglaNegocioException;
 use App\Http\Requests\SolicitarContratacionRequest;
 use App\Models\Ciudad;
 use App\Models\Contratacion;
+use App\Models\Local;
 use App\Models\Servicio;
 use App\Models\TipoEvento;
 use App\Services\AgendaService;
@@ -41,13 +42,15 @@ class ContratacionController extends Controller
         $servicio->load(['tipo', 'musico.ciudad', 'banda.integrantes', 'banda.ciudad']);
 
         $musico = $servicio->esDeBanda() ? $servicio->banda->lider : $servicio->musico;
+        $ciudadDefecto = (int) old('ciudad_id', $servicio->esDeBanda() ? $servicio->banda->ciudad_id : $servicio->musico->ciudad_id);
 
         return view('contrataciones.create', [
             'servicio' => $servicio,
             'canciones' => $servicio->repertorioDisponible(),
             'tiposEvento' => TipoEvento::orderBy('nombre')->get(),
             'ciudades' => Ciudad::orderBy('nombre')->get(),
-            'ciudadDefecto' => $servicio->esDeBanda() ? $servicio->banda->ciudad_id : $servicio->musico->ciudad_id,
+            'ciudadDefecto' => $ciudadDefecto,
+            'locales' => Local::where('ciudad_id', $ciudadDefecto)->where('activo', true)->orderBy('nombre')->get(),
             'calificacion' => $musico->calificacionPromedio(),
             'cantidadResenas' => $musico->cantidadResenas(),
             'verificado' => ! $servicio->esDeBanda() && $servicio->musico->verificado,
@@ -92,7 +95,7 @@ class ContratacionController extends Controller
 
     public function show(Request $request, Contratacion $contratacion): View
     {
-        $contratacion->load(['cliente', 'servicio.tipo', 'servicio.musico', 'servicio.banda.integrantes', 'tipoEvento', 'ciudad', 'canciones.genero', 'pagos', 'repartos.musico', 'resena']);
+        $contratacion->load(['cliente', 'servicio.tipo', 'servicio.musico', 'servicio.banda.integrantes', 'tipoEvento', 'ciudad', 'local', 'canciones.genero', 'pagos', 'repartos.musico', 'resena']);
 
         $user = $request->user();
         $musico = $user->musico;

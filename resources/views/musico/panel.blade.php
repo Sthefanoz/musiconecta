@@ -42,6 +42,16 @@
         ]],
         'options' => ['scales' => ['y' => ['beginAtZero' => true]]],
     ];
+    $cfgLocalesMes = [
+        'type' => 'bar',
+        'data' => ['labels' => $etiquetas, 'datasets' => array_map(fn ($s) => ['label' => $s['genero'], 'data' => $s['valores']], $locales['series'])],
+        'options' => ['scales' => ['x' => ['stacked' => true], 'y' => ['stacked' => true, 'beginAtZero' => true, 'ticks' => ['precision' => 0]]]],
+    ];
+    $cfgMezcla = [
+        'type' => 'bar',
+        'data' => ['labels' => $locales['mezcla']['locales'], 'datasets' => array_map(fn ($s) => ['label' => $s['genero'], 'data' => $s['valores']], $locales['mezcla']['series'])],
+        'options' => ['indexAxis' => 'y', 'scales' => ['x' => ['stacked' => true, 'max' => 100], 'y' => ['stacked' => true]]],
+    ];
 @endphp
 
 @section('content')
@@ -54,6 +64,7 @@
     <a href="#repertorio" class="tab">Repertorio</a>
     <a href="#eventos" class="tab">Tipo de evento</a>
     <a href="#genero" class="tab">Mi género</a>
+    <a href="#locales" class="tab">Dónde tocar</a>
 </nav>
 
 <form method="GET" class="mt-6 flex flex-wrap items-end gap-4">
@@ -198,4 +209,62 @@
         <div class="conclusion">{!! $genero['conclusion'] !!}</div>
     </section>
 </div>
+
+{{-- 6 · Dónde tocar --}}
+<section id="locales" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">6 · Dónde tocar</h2>
+    <p class="subtitulo">Qué géneros se han tocado en los locales de {{ $locales['ciudad'] }} ({{ $locales['total'] }} contrataciones en el período) y dónde tiene demanda {{ mb_strtolower($locales['genero']) }}.</p>
+
+    @if ($locales['total'] > 0)
+        @if ($locales['recomendados']->isNotEmpty())
+            <div class="mt-4 grid gap-4 md:grid-cols-3">
+                @foreach ($locales['recomendados'] as $r)
+                    <div class="rounded-xl border border-green-200 bg-green-50 p-5">
+                        <p class="text-xs font-semibold tracking-wider text-green-700 uppercase">Recomendado</p>
+                        <p class="mt-1 text-lg font-bold">{{ $r['local'] }}</p>
+                        <p class="text-sm text-slate-500">{{ $r['tipo'] }}</p>
+                        <p class="mt-2 text-sm">{{ $r['mi_genero'] }} contrataciones de {{ mb_strtolower($locales['genero']) }} · {{ dinero($r['pago_promedio'], 0) }} por evento · aún no tocas ahí</p>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
+        <div class="mt-6 grid gap-6 lg:grid-cols-2">
+            <div>
+                <p class="text-slate-500">Géneros tocados en los locales, por mes</p>
+                <div class="mt-3 h-72"><canvas data-chart="{{ json_encode($cfgLocalesMes) }}"></canvas></div>
+            </div>
+            <div>
+                <p class="text-slate-500">Mezcla de géneros en cada local (% de sus contrataciones)</p>
+                <div class="mt-3 h-72"><canvas data-chart="{{ json_encode($cfgMezcla) }}"></canvas></div>
+            </div>
+        </div>
+
+        <table class="tabla mt-6">
+            <thead><tr><th>Local</th><th>Tipo</th><th>Género que más suena</th><th class="text-right">Contrat.</th><th class="text-right">De tu género</th><th class="text-right">Part.</th><th class="text-right">Pago prom.</th><th class="text-right">Tendencia</th><th class="text-right">Tú tocaste</th></tr></thead>
+            <tbody>
+            @foreach ($locales['locales'] as $l)
+                <tr>
+                    <td class="font-medium">{{ $l['local'] }}</td>
+                    <td>{{ $l['tipo'] }}</td>
+                    <td>{{ $l['genero_dominante'] }}</td>
+                    <td class="text-right">{{ $l['total'] }}</td>
+                    <td class="text-right">{{ $l['mi_genero'] }}</td>
+                    <td class="text-right">{{ pct($l['participacion'], 0) }}</td>
+                    <td class="text-right">{{ dinero($l['pago_promedio'], 0) }}</td>
+                    <td class="text-right {{ $l['tendencia'] > 0 ? 'text-green-600' : ($l['tendencia'] < 0 ? 'text-red-600' : 'text-slate-400') }}">
+                        {{ $l['tendencia'] > 0 ? '▲ +'.$l['tendencia'] : ($l['tendencia'] < 0 ? '▼ '.$l['tendencia'] : '—') }}
+                    </td>
+                    <td class="text-right">
+                        @if ($l['mis_veces'] > 0) {{ $l['mis_veces'] }} {{ $l['mis_veces'] === 1 ? 'vez' : 'veces' }}
+                        @else <span class="badge bg-amber-100 text-amber-800">Nunca</span> @endif
+                    </td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+        <p class="mt-2 text-xs text-slate-400">Tendencia: contrataciones de tu género en los últimos 3 meses del período frente a los 3 anteriores.</p>
+    @endif
+    <div class="conclusion">{!! $locales['conclusion'] !!}</div>
+</section>
 @endsection

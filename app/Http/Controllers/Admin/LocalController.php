@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Local;
+use App\Models\Provincia;
+use App\Support\Ubicacion;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/**
+ * Locales donde se puede tocar. Alimentan la comparativa "Dónde tocar" del Core:
+ * cada contratación registra el local, y así se sabe qué géneros se tocan en cada uno a lo largo del tiempo.
+ */
+class LocalController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $locales = Local::query()
+            ->select('locales.*')
+            ->with('ciudad.provincia')
+            ->withCount('contrataciones')
+            ->when($request->query('q'), fn ($q, $v) => $q->where('locales.nombre', 'like', "%{$v}%"))
+            ->when($request->query('provincia_id'), fn ($q, $v) => $q->whereHas('ciudad', fn ($c) => $c->where('provincia_id', $v)))
+            ->join('ciudades', 'ciudades.id', '=', 'locales.ciudad_id')
+            ->orderBy('ciudades.nombre')->orderBy('locales.nombre')
+            ->paginate(25)->withQueryString();
+
+        return view('admin.locales.index', [
+            'locales' => $locales,
+            'provincias' => Provincia::orderBy('nombre')->get(),
+        ]);
+    }
+
+    public function create(): View
+    {
+        return view('admin.locales.form', ['local' => new Local]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $local = Local::create($this->validar($request));
+
+        return redirect()->route('admin.locales.index')->with('ok', 'Se registró el local «'.$local->nombre.'».');
+    }
+
+    public function edit(Local $local): View
+    {
+        return view('admin.locales.form', ['local' => $local]);
+    }
+
+    public function update(Request $request, Local $local): RedirectResponse
+    {
+        $local->update($this->validar($request, $local));
+
+        return redirect()->route('admin.locales.index')->with('ok', 'Se guardó «'.$local->nombre.'».');
+    }
+
+    /** Solo se elimina si no tiene contrataciones; si las tiene, conviene desactivarlo para conservar el historial. */
+    public function destroy(Local $local): RedirectResponse
+    {
+        if ($local->contrataciones()->exists()) {
+            return back()->with('error', 'No se puede eliminar «'.$local->nombre.'»: tiene contrataciones registradas que alimentan el Core. Puedes desactivarlo.');
+        }
+
+        $local->delete();
+
+        return back()->with('ok', 'Se eliminó «'.$local->nombre.'».');
+    }
+
+    private function validar(Request $request, ?Local $local = null): array
+    {
+        $datos = $request->validate([
+            'nombre' => [
+                'required', 'string', 'max:150',
+                Rule::unique('locales', 'nombre')->where('ciudad_id', (int) $request->input('ciudad_id'))->ignore($local?->id),
+            ],
+            'tipo' => ['required', Rule::in(Local::TIPOS)],
+            'direccion' => ['required', 'string', 'max:255'],
+            'capacidad' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'activo' => ['nullable', 'boolean'],
+            ...Ubicacion::reglas($request),
+        ], [
+            'nombre.unique' => 'Ya existe un local con ese nombre en esa ciudad.',
+            ...Ubicacion::mensajes(),
+        ]);
+
+        unset($datos['provincia_id']);
+        $datos['activo'] = $request->boolean('activo');
+
+        return $datos;
+    }
+}
