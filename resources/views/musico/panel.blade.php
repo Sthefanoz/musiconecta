@@ -94,6 +94,7 @@
     <a href="#reputacion" class="tab">Reputación</a>
     <a href="#proyeccion" class="tab">Proyección</a>
     <a href="#demanda" class="tab">Demanda perdida</a>
+    <a href="#formaciones" class="tab">Formaciones</a>
 </nav>
 
 <form method="GET" class="mt-6 flex flex-wrap items-end gap-4">
@@ -745,5 +746,101 @@
         </div>
     </div>
     <div class="conclusion">{!! $dn['conclusion'] !!}</div>
+</section>
+
+{{-- 15 · ¿Qué formación rinde más? --}}
+@php
+    $fo = $formaciones;
+    $pred = $fo['modelo']['prediccion'] ?? collect();
+    $cfgFormaciones = [
+        'type' => 'bar',
+        'data' => [
+            'labels' => $fo['por_formacion']->pluck('nombre')->all(),
+            'datasets' => [
+                ['label' => 'Precio por hora del conjunto', 'data' => $fo['por_formacion']->map(fn ($x) => round($x['precio_hora'], 2))->all(), 'backgroundColor' => '#c7d2fe'],
+                ['label' => 'Ingreso por integrante por hora', 'data' => $fo['por_formacion']->map(fn ($x) => round($x['por_integrante_hora'], 2))->all(), 'backgroundColor' => '#5b4fd8'],
+                ['label' => 'Por integrante según el modelo', 'type' => 'line', 'data' => $fo['por_formacion']->map(fn ($x) => isset($pred[$x['formacion']]) ? round($pred[$x['formacion']]['por_integrante_hora'], 2) : null)->all(),
+                    'borderColor' => '#f59e0b', 'backgroundColor' => '#f59e0b', 'borderDash' => [5, 4], 'tension' => 0.3],
+            ],
+        ],
+        'options' => ['scales' => ['y' => ['beginAtZero' => true]]],
+    ];
+@endphp
+<section id="formaciones" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">15 · ¿Qué formación rinde más?</h2>
+    <p class="subtitulo">Solista, dúo, trío o cuarteto: cuánto cobra el conjunto y cuánto le queda a cada integrante por hora, en {{ $musico->ciudad->nombre }} ({{ $fo['total'] }} contrataciones realizadas, todos los géneros).</p>
+
+    <div class="mt-4 grid gap-6 lg:grid-cols-5">
+        <div class="lg:col-span-3">
+            <div class="h-72"><canvas data-chart="{{ json_encode($cfgFormaciones) }}" data-money="y"></canvas></div>
+        </div>
+        <div class="lg:col-span-2">
+            <table class="tabla">
+                <thead><tr><th>Formación</th><th class="text-right">Contrat.</th><th class="text-right">Por integrante/h</th><th class="text-right">Público</th><th class="text-right">★</th></tr></thead>
+                <tbody>
+                @php $mejorF = $fo['por_formacion']->sortByDesc('por_integrante_hora')->first(); @endphp
+                @foreach ($fo['por_formacion'] as $x)
+                    <tr @class(['bg-green-50' => $mejorF && $x['formacion'] === $mejorF['formacion']])>
+                        <td class="font-medium">{{ $x['nombre'] }} <span class="block text-xs text-slate-400">sobre todo {{ mb_strtolower($x['evento_top']) }}</span></td>
+                        <td class="text-right">{{ $x['n'] }}</td>
+                        <td class="text-right font-semibold">{{ dinero($x['por_integrante_hora'], 0) }}</td>
+                        <td class="text-right">{{ $x['ocupacion'] !== null ? pct($x['ocupacion'], 0) : '—' }}</td>
+                        <td class="text-right">{{ $x['calificacion'] !== null ? number_format($x['calificacion'], 1, ',', '.') : '—' }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            @if ($fo['modelo'])
+                <div class="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+                    <b>Modelo de economía de escala</b> (regresión log-lineal, ln(precio/h) = a + b·integrantes):
+                    cada integrante extra multiplica el precio del conjunto por {{ number_format(exp($fo['modelo']['b']), 2, ',', '.') }} (+{{ pct($fo['modelo']['aumento_por_integrante'], 0) }}).
+                    R² = {{ number_format($fo['modelo']['r2'], 2, ',', '.') }}: el tamaño del grupo explica el {{ pct($fo['modelo']['r2'] * 100, 0) }} de la variación del precio; el resto depende del servicio, el evento y el músico.
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+        <div class="overflow-x-auto">
+            <p class="font-semibold">Ingreso por integrante por hora, según evento y formación</p>
+            <table class="tabla mt-2">
+                <thead><tr><th>Evento</th>@foreach (\App\Services\ReporteMusicoService::FORMACIONES as $k => $nom)@if ($fo['por_formacion']->firstWhere('formacion', $k))<th class="text-right">{{ $nom }}</th>@endif @endforeach</tr></thead>
+                <tbody>
+                @foreach ($fo['matriz'] as $ev => $celdas)
+                    <tr>
+                        <td class="font-medium">{{ $ev }}</td>
+                        @foreach ($celdas as $k => $cel)
+                            @continue(! $fo['por_formacion']->firstWhere('formacion', $k))
+                            @php $esMejor = ($fo['mejor_por_evento'][$ev]['formacion'] ?? null) === $k; @endphp
+                            <td class="text-right {{ $esMejor ? 'bg-green-100 font-bold text-green-800' : (! $cel['confiable'] && $cel['n'] > 0 ? 'text-slate-400' : '') }}" title="{{ $cel['n'] }} contrataciones">
+                                {{ $cel['por_integrante_hora'] !== null ? dinero($cel['por_integrante_hora'], 0) : '—' }}
+                            </td>
+                        @endforeach
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            <p class="mt-2 text-xs text-slate-400">En verde, la formación que más le deja a cada integrante en ese evento (con al menos 3 contrataciones). En gris, casillas con pocos datos.</p>
+        </div>
+        <div>
+            <p class="font-semibold">Tus formaciones frente al mercado</p>
+            <table class="tabla mt-2">
+                <thead><tr><th>Cómo tocas</th><th class="text-right">Tocadas</th><th class="text-right">Tu parte/h</th><th class="text-right">Mercado/h</th><th class="text-right">Diferencia</th></tr></thead>
+                <tbody>
+                @foreach ($fo['mias'] as $x)
+                    <tr>
+                        <td class="font-medium">{{ $x['nombre'] }} <span class="block text-xs text-slate-400">{{ $x['formacion'] }} · sobre todo {{ mb_strtolower($x['evento_top']) }}</span></td>
+                        <td class="text-right">{{ $x['n'] }}</td>
+                        <td class="text-right font-semibold">{{ dinero($x['tu_hora'], 0) }}</td>
+                        <td class="text-right">{{ $x['mercado_hora'] !== null ? dinero($x['mercado_hora'], 0) : '—' }}</td>
+                        <td class="text-right {{ ($x['diferencia'] ?? 0) >= 0 ? 'text-green-600' : 'text-red-600' }}">{{ $x['diferencia'] !== null ? (($x['diferencia'] > 0 ? '+' : '').pct($x['diferencia'], 0)) : '—' }}</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            <p class="mt-2 text-xs text-slate-400">Tu parte/h = lo que realmente recibiste (tu reparto) ÷ horas tocadas. Mercado/h = promedio por integrante de las formaciones del mismo tamaño en tu ciudad.</p>
+        </div>
+    </div>
+    <div class="conclusion">{!! $fo['conclusion'] !!}</div>
 </section>
 @endsection

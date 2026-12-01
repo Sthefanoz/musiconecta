@@ -119,6 +119,7 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | o | Reputación | Calificación promedio vs. tu género, distribución de estrellas, por tipo de evento, servicio y local; ocupación de las tocadas de 5 ★ vs. las de menos |
 | p | Proyección de ingresos | Próximos 3 meses: confirmado (aceptadas/confirmadas) vs. estimado = promedio mensual de 12 meses × índice del mismo mes del año anterior; cuánto falta y ≈ cuántas tocadas |
 | q | Demanda no atendida y precio dinámico | Dato nuevo `solicitudes_perdidas` (el cliente intenta contratar en una fecha ocupada o pulsa *Registrar mi interés*). Ingreso perdido, saturación por día = perdidos ÷ (realizadas + perdidos), costo de oportunidad (pedidos mejor pagados que lo que ocupaba la agenda) y **precio dinámico**: ajuste = 1 + saturación × 0,6 (máx. +30 %, con ≥ 10 pedidos) o −10 % en días flojos; próximas fechas calientes libres |
+| r | ¿Qué formación rinde más? | Solista / dúo / trío / cuarteto en la ciudad: precio por hora del conjunto e **ingreso por integrante por hora** (neto ÷ horas ÷ integrantes), público, calificación y matriz evento × formación (celdas con ≥ 3 contrataciones). **Regresión log-lineal** ln(precio/h) = a + b·integrantes (mínimos cuadrados, con R²): cuánto sube el precio con cada integrante extra. Compara lo que el músico recibe por hora en cada una de sus formaciones con el mercado |
 
 Cada comparativa termina con una **conclusión en lenguaje natural**.
 
@@ -153,4 +154,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-41 pruebas / 303 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+42 pruebas / 315 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.

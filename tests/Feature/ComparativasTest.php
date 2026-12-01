@@ -310,6 +310,40 @@ class ComparativasTest extends TestCase
         $this->assertStringContainsString('sábado', $d['conclusion']);
     }
 
+    public function test_que_formacion_rinde_mas(): void
+    {
+        $yo = $this->musico('Yo');
+        $compa = $this->musico('Compa');
+        $solo = $this->serenata($yo, 100);   // solista: 95/h neto
+        $duo = \App\Models\Banda::create(['lider_id' => $yo->id, 'genero_id' => $yo->genero_principal_id, 'ciudad_id' => $this->quito->id, 'nombre' => 'Dúo']);
+        $duo->integrantes()->attach([$yo->id => ['instrumento' => 'Voz', 'porcentaje_pago' => 50], $compa->id => ['instrumento' => 'Guitarra', 'porcentaje_pago' => 50]]);
+        $sDuo = Servicio::create(['banda_id' => $duo->id, 'tipo_servicio_id' => TipoServicio::where('nombre', 'Serenata')->value('id'),
+            'nombre' => 'Serenata a dúo', 'precio_base' => 300, 'duracion_horas' => 1]);   // dúo: 285/h, 142,5 por integrante
+        foreach (['2026-03-01', '2026-03-02', '2026-03-03'] as $f) {
+            $this->contratacion($solo, $f);
+            $this->contratacion($sDuo, $f);
+        }
+
+        $r = $this->reporte($yo)->formaciones();
+        $solista = $r['por_formacion']->firstWhere('formacion', 1);
+        $dos = $r['por_formacion']->firstWhere('formacion', 2);
+
+        $this->assertSame(6, $r['total']);
+        $this->assertEquals(95, $solista['por_integrante_hora']);
+        $this->assertEquals(285, $dos['precio_hora']);
+        $this->assertEquals(142.5, $dos['por_integrante_hora']);
+        $this->assertSame(2, $r['mejor_por_evento']['Cumpleaños']['formacion']);   // el dúo le deja más a cada uno
+        // Modelo: ln(285) − ln(95) = ln 3 → el precio del conjunto se triplica con un integrante más.
+        $this->assertEqualsWithDelta(log(3), $r['modelo']['b'], 0.0001);
+        $this->assertEqualsWithDelta(200, $r['modelo']['aumento_por_integrante'], 0.01);
+        $this->assertEqualsWithDelta(1.0, $r['modelo']['r2'], 0.0001);
+        $this->assertEqualsWithDelta(142.5, $r['modelo']['prediccion'][2]['por_integrante_hora'], 0.01);
+        // Sus formaciones: con el dúo recibe 142,5/h; como solista, 95/h.
+        $this->assertSame('Dúo', $r['mias']->first()['nombre']);
+        $this->assertEquals(142.5, $r['mias']->first()['tu_hora']);
+        $this->assertStringContainsString('con Dúo', $r['conclusion']);
+    }
+
     public function test_mejor_dia_y_horario(): void
     {
         $yo = $this->musico('Yo');

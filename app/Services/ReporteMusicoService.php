@@ -1197,6 +1197,148 @@ class ReporteMusicoService
         ];
     }
 
+    public const FORMACIONES = [1 => 'Solista', 2 => 'Dúo', 3 => 'Trío', 4 => 'Cuarteto', 5 => 'Grupo (5+)'];
+
+    /**
+     * (r) ¿Qué formación rinde más? Sobre las contrataciones realizadas del rango en su ciudad (todos los géneros):
+     *   precio/h del conjunto = IN_k / horas_k;   ingreso por integrante por hora = IN_k / horas_k / n_integrantes
+     * por formación (1, 2, 3, 4, 5+ integrantes), por tipo de evento × formación y para sus propias formaciones.
+     * Economía de escala: regresión log-lineal  ln(precio/h) = a + b·n  (mínimos cuadrados)
+     *   → cada integrante extra multiplica el precio del conjunto por e^b;  ingreso por integrante estimado = e^(a+b·n) / n.
+     */
+    public function formaciones(): array
+    {
+        $filas = DB::table('contrataciones as c')
+            ->join('servicios as s', 's.id', '=', 'c.servicio_id')
+            ->join('tipos_evento as te', 'te.id', '=', 'c.tipo_evento_id')
+            ->leftJoin('bandas as b', 'b.id', '=', 's.banda_id')
+            ->leftJoin('musicos as m', 'm.id', '=', 's.musico_id')
+            ->leftJoin('locales as l', 'l.id', '=', 'c.local_id')
+            ->leftJoin('resenas as re', 're.contratacion_id', '=', 'c.id')
+            ->leftJoin('repartos as r', fn ($j) => $j->on('r.contratacion_id', '=', 'c.id')->where('r.musico_id', $this->musico->id))
+            ->where('c.estado', EstadoContratacion::Realizada->value)
+            ->whereRaw('coalesce(b.ciudad_id, m.ciudad_id) = ?', [$this->musico->ciudad_id])
+            ->where('c.fecha_evento', '>=', $this->desde->toDateString())
+            ->where('c.fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
+            ->selectRaw('c.id, c.monto_total, c.comision, c.horas, c.asistentes, l.capacidad, te.nombre as evento, s.banda_id, b.nombre as banda,
+                re.puntuacion, r.monto_neto as mi_parte,
+                case when s.banda_id is null then 1 else (select count(*) from banda_musico bm where bm.banda_id = s.banda_id) end as integrantes')
+            ->get()
+            ->map(function ($f) {
+                $f->integrantes = max(1, (int) $f->integrantes);
+                $f->formacion = min(5, $f->integrantes);
+                $f->neto = (float) $f->monto_total - (float) $f->comision;
+                $f->horas = max(0.5, (float) $f->horas);
+                $f->precio_hora = $f->neto / $f->horas;
+                $f->por_integrante_hora = $f->precio_hora / $f->integrantes;
+                $f->ocupacion = $f->asistentes !== null && $f->capacidad > 0 ? (int) $f->asistentes / (int) $f->capacidad * 100 : null;
+
+                return $f;
+            });
+
+        $resumir = fn (Collection $g) => [
+            'n' => $g->count(),
+            'precio_hora' => $g->avg('precio_hora'),
+            'por_integrante_hora' => $g->avg('por_integrante_hora'),
+            'por_integrante_evento' => $g->avg(fn ($f) => $f->neto / $f->integrantes),
+            'ocupacion' => ($x = $g->whereNotNull('ocupacion'))->count() ? $x->avg('ocupacion') : null,
+            'calificacion' => ($x = $g->whereNotNull('puntuacion'))->count() ? $x->avg('puntuacion') : null,
+            'evento_top' => $g->countBy('evento')->sortDesc()->keys()->first(),
+        ];
+
+        $porFormacion = collect(self::FORMACIONES)->map(fn ($nombre, $k) => ['formacion' => $k, 'nombre' => $nombre] + $resumir($filas->where('formacion', $k)))
+            ->filter(fn ($x) => $x['n'] > 0)->values();
+
+        // Matriz tipo de evento × formación (casilla confiable con al menos 3 contrataciones).
+        $eventos = $filas->pluck('evento')->unique()->sort()->values();
+        $matriz = $eventos->mapWithKeys(fn ($ev) => [$ev => collect(self::FORMACIONES)->mapWithKeys(function ($nombre, $k) use ($filas, $ev) {
+            $g = $filas->where('evento', $ev)->where('formacion', $k);
+
+            return [$k => ['n' => $g->count(), 'por_integrante_hora' => $g->count() ? $g->avg('por_integrante_hora') : null, 'confiable' => $g->count() >= 3]];
+        })]);
+        $mejorPorEvento = $matriz->map(function ($celdas, $ev) {
+            $mejor = collect($celdas)->filter(fn ($c) => $c['confiable'])->sortByDesc('por_integrante_hora');
+
+            return $mejor->isNotEmpty() ? ['formacion' => $mejor->keys()->first(), 'valor' => $mejor->first()['por_integrante_hora']] : null;
+        })->filter();
+
+        // Regresión log-lineal: ln(precio/h del conjunto) = a + b·integrantes.
+        $x = $filas->pluck('integrantes')->map(fn ($v) => (float) $v);
+        $y = $filas->map(fn ($f) => log(max(1, $f->precio_hora)));
+        $modelo = null;
+        if ($x->unique()->count() >= 2) {
+            $mx = $x->avg();
+            $my = $y->avg();
+            $sxy = $x->keys()->sum(fn ($i) => ($x[$i] - $mx) * ($y[$i] - $my));
+            $sxx = $x->sum(fn ($v) => ($v - $mx) ** 2);
+            $b = $sxx > 0 ? $sxy / $sxx : 0;
+            $a = $my - $b * $mx;
+            $sst = $y->sum(fn ($v) => ($v - $my) ** 2);
+            $sse = $x->keys()->sum(fn ($i) => ($y[$i] - ($a + $b * $x[$i])) ** 2);
+            $modelo = [
+                'a' => $a, 'b' => $b,
+                'r2' => $sst > 0 ? 1 - $sse / $sst : null,
+                'aumento_por_integrante' => (exp($b) - 1) * 100,
+                // Solo se predice para los tamaños que existen en los datos (no se extrapola).
+                'prediccion' => $filas->pluck('formacion')->unique()->sort()->values()->mapWithKeys(fn ($n) => [$n => [
+                    'precio_hora' => exp($a + $b * $n),
+                    'por_integrante_hora' => exp($a + $b * $n) / $n,
+                ]]),
+            ];
+        }
+
+        // Sus propias formaciones (su parte real por hora) frente al promedio del mercado del mismo tamaño.
+        $mias = $filas->whereNotNull('mi_parte')->groupBy(fn ($f) => $f->banda_id ? 'b'.$f->banda_id : 'solista')
+            ->map(function ($g) use ($porFormacion) {
+                $f0 = $g->first();
+                $mercado = $porFormacion->firstWhere('formacion', $f0->formacion);
+                $suHora = $g->avg(fn ($f) => (float) $f->mi_parte / $f->horas);
+
+                return [
+                    'nombre' => $f0->banda_id ? $f0->banda : 'Como solista',
+                    'frase' => $f0->banda_id ? 'con '.$f0->banda : 'como solista',
+                    'formacion' => self::FORMACIONES[$f0->formacion],
+                    'integrantes' => $f0->integrantes,
+                    'n' => $g->count(),
+                    'tu_hora' => $suHora,
+                    'mercado_hora' => $mercado['por_integrante_hora'] ?? null,
+                    'diferencia' => ($mercado['por_integrante_hora'] ?? 0) > 0 ? ($suHora - $mercado['por_integrante_hora']) / $mercado['por_integrante_hora'] * 100 : null,
+                    'evento_top' => $g->countBy('evento')->sortDesc()->keys()->first(),
+                ];
+            })->sortByDesc('tu_hora')->values();
+
+        // Conclusión
+        if ($filas->isEmpty()) {
+            $conclusion = 'No hay contrataciones realizadas en tu ciudad en este período.';
+        } else {
+            $mejor = $porFormacion->sortByDesc('por_integrante_hora')->first();
+            $conclusion = 'En '.e($this->musico->ciudad->nombre).', la formación que más le deja a cada integrante es el <b>'.mb_strtolower($mejor['nombre']).'</b> ('
+                .dinero($mejor['por_integrante_hora'], 0).' por hora por persona). ';
+            if ($modelo && $modelo['prediccion']->count() >= 2) {
+                $min = $modelo['prediccion']->keys()->min();
+                $max = $modelo['prediccion']->keys()->max();
+                $conclusion .= 'Según el modelo, cada integrante extra sube el precio del conjunto un '.pct($modelo['aumento_por_integrante'], 0)
+                    .', y la parte de cada uno pasa de '.dinero($modelo['prediccion'][$min]['por_integrante_hora'], 0).'/h ('.mb_strtolower(self::FORMACIONES[$min]).') a '
+                    .dinero($modelo['prediccion'][$max]['por_integrante_hora'], 0).'/h ('.mb_strtolower(self::FORMACIONES[$max]).'): '
+                    .($modelo['prediccion'][$max]['por_integrante_hora'] > $modelo['prediccion'][$min]['por_integrante_hora']
+                        ? 'tocar en grupo compensa repartir.' : 'repartir entre más personas no compensa.').' ';
+            }
+            $recomendaciones = $mejorPorEvento->map(fn ($m, $ev) => e(mb_strtolower($ev)).': '.mb_strtolower(self::FORMACIONES[$m['formacion']]))->take(5);
+            if ($recomendaciones->isNotEmpty()) {
+                $conclusion .= 'La formación que más le deja a cada integrante, por evento — '.$recomendaciones->join('; ').'.';
+            }
+            if ($mias->count() > 1) {
+                $conclusion .= ' Tú ganas más por hora <b>'.e($mias->first()['frase']).'</b> ('.dinero($mias->first()['tu_hora'], 0).'/h) que '
+                    .e($mias->last()['frase']).' ('.dinero($mias->last()['tu_hora'], 0).'/h).';
+            }
+        }
+
+        return [
+            'por_formacion' => $porFormacion, 'matriz' => $matriz, 'mejor_por_evento' => $mejorPorEvento,
+            'modelo' => $modelo, 'mias' => $mias, 'total' => $filas->count(), 'conclusion' => $conclusion,
+        ];
+    }
+
     private function conclusionTocados(Collection $tocados, string $genero, string $ciudad): string
     {
         if ($tocados->isEmpty()) {

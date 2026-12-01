@@ -43,6 +43,7 @@ class PanelController extends Controller
             'reputacion' => $r->reputacion(),
             'proyeccion' => $r->proyeccion(),
             'demanda' => $r->demandaNoAtendida(),
+            'formaciones' => $r->formaciones(),
         ]);
     }
 }

@@ -142,7 +142,7 @@ class DemoSeeder extends Seeder
 
         // Servicios propios de los compañeros
         $extra = [];
-        $extra[] = [$this->servicio($diego, null, 'Show en vivo', 'Show andino', 420, 2), 0.8];
+        $extra[] = [$this->servicio($diego, null, 'Show en vivo', 'Show andino', 200, 2), 0.8];
         $extra[] = [$this->servicio($jorge, null, 'Serenata', 'Serenata de pasillos', 110, 1), 1.1];
         $extra[] = [$this->servicio($carla, null, 'Clase particular', 'Clase de percusión', 30, 1), 0.7];
         $extra[] = [$this->servicio($luis, null, 'Serenata', 'Serenata andina', 70, 1), 0.6];
@@ -159,7 +159,7 @@ class DemoSeeder extends Seeder
                 'Esta guitarra vieja', 'El aguacate', 'Ángel de luz', 'Bésame mucho'], mt_rand(5, 9)));
             $factor = [0.4, 0.7, 0.9, 1.1, 1.4, 1.7, 2.0, 2.4, 2.9, 3.4][$i % 10];
             $extra[] = [$this->servicio($m, null, 'Serenata', 'Serenata', mt_rand(6, 12) * 10, 1), $factor];
-            $extra[] = [$this->servicio($m, null, 'Show en vivo', 'Show en vivo', mt_rand(30, 70) * 10, mt_rand(2, 3)), $i % 2 === 0 ? $factor : $factor * 0.5];
+            $extra[] = [$this->servicio($m, null, 'Show en vivo', 'Show en vivo', mt_rand(13, 22) * 10, 2), $i % 2 === 0 ? $factor : $factor * 0.5];
             if ($i % 3 === 0) {
                 $extra[] = [$this->servicio($m, null, 'Clase particular', 'Clase de música', mt_rand(15, 30), 1), $factor];
             }
@@ -201,7 +201,7 @@ class DemoSeeder extends Seeder
         foreach ($otros as [$nombre, $genero, $ciudad, $canciones]) {
             $m = $this->musico($nombre, null, $genero, $ciudad, mt_rand(3, 18), mt_rand(0, 1) === 1, []);
             $this->repertorio($m, $canciones);
-            $extra[] = [$this->servicio($m, null, 'Show en vivo', 'Show en vivo', mt_rand(35, 90) * 10, 2), 0.8];
+            $extra[] = [$this->servicio($m, null, 'Show en vivo', 'Show en vivo', mt_rand(12, 22) * 10, 2), 0.8];
             $extra[] = [$this->servicio($m, null, 'Serenata', 'Serenata', mt_rand(7, 15) * 10, 1), 0.8];
         }
 
@@ -218,7 +218,7 @@ class DemoSeeder extends Seeder
         foreach ($escenaQuito as [$nombre, $genero, $canciones, $factor]) {
             $m = $this->musico($nombre, null, $genero, 'Quito', mt_rand(4, 15), mt_rand(0, 1) === 1, []);
             $this->repertorio($m, $canciones);
-            $extra[] = [$this->servicio($m, null, 'Show en vivo', 'Show en vivo', mt_rand(30, 70) * 10, 2), $factor];
+            $extra[] = [$this->servicio($m, null, 'Show en vivo', 'Show en vivo', mt_rand(13, 22) * 10, 2), $factor];
         }
 
         /* ---------- Locales donde se toca ---------- */
