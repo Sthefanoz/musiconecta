@@ -201,7 +201,12 @@ class LocalesTest extends TestCase
         $r = app(\App\Services\ReporteLocalesService::class)
             ->comparar($this->quito, Carbon::parse('2026-09-01'), Carbon::parse('2026-10-31'), [], $yo);
 
-        $this->assertSame(['Peña', 'Bar', 'Vacío'], $r['ranking']->pluck('nombre')->all());   // ordenado por actividad, incluye locales sin tocadas
+        $this->assertSame(['Peña', 'Bar', 'Vacío'], $r['ranking']->pluck('nombre')->all());   // ordenado por match, incluye locales sin tocadas
+        // Match: su perfil es 100 % música andina (sus 2 tocadas en la peña).
+        $this->assertSame(70, $r['ranking'][0]['match']);   // afinidad 2/3 → 46,7 + éxito (95 + 60)/2 = 77,5 → 23,25
+        $this->assertSame(29, $r['ranking'][1]['match']);   // afinidad 0 + éxito 95 → 28,5
+        $this->assertSame(15, $r['ranking'][2]['match']);   // sin tocadas: 0 + 50 → 15
+        $this->assertTrue($r['recomendados']->isEmpty());   // la peña ya la tocó; el resto tiene match < 50 %
         $p = $r['ranking']->firstWhere('nombre', 'Peña');
         $this->assertSame(3, $p['n']);
         $this->assertEqualsWithDelta(235 / 3, $p['ocupacion'], 0.01);

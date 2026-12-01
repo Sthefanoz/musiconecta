@@ -36,12 +36,19 @@ class ReporteLocalesService
             : collect();
         $miGeneroId = $musico?->genero_principal_id;
 
-        // Ranking de todos los locales activos de la ciudad (también los que no tuvieron tocadas).
-        $locales = Local::where('ciudad_id', $ciudad->id)->where('activo', true)->orderBy('nombre')->get();
-        $ranking = $locales->map(fn (Local $l) => $this->indicadores($l, $filas->where('local_id', $l->id), $mias, $miGeneroId))
-            ->sortByDesc('n')->values();
+        // Perfil musical del músico según sus últimas 20 tocadas (base del % de match).
+        [$perfil, $nUltimas] = $musico ? ReporteMusicoService::perfilUltimasTocadas($musico, $hasta) : [collect(), 0];
 
-        // Locales a comparar: los elegidos (de esta ciudad) o, por defecto, los 4 con más actividad.
+        // Ranking de todos los locales activos de la ciudad (también los que no tuvieron tocadas), ordenado por match.
+        $locales = Local::where('ciudad_id', $ciudad->id)->where('activo', true)->orderBy('nombre')->get();
+        $ranking = $locales->map(fn (Local $l) => $this->indicadores($l, $filas->where('local_id', $l->id), $mias, $miGeneroId, $perfil))
+            ->sortByDesc(fn ($l) => [$perfil->isNotEmpty() ? $l['match'] : 0, $l['n']])->values();
+
+        // Recomendados: mayor match (≥ 50 %) donde todavía no ha tocado.
+        $recomendados = $perfil->isEmpty() ? collect() : $ranking
+            ->filter(fn ($l) => $l['afinidad'] > 0 && $l['match'] >= 50 && $l['mis_tocadas'] === 0)->take(3)->values();
+
+        // Locales a comparar: los elegidos (de esta ciudad) o, por defecto, los 4 primeros del ranking.
         $elegidos = collect($localIds)->map(fn ($id) => (int) $id)->intersect($locales->pluck('id'))->take(self::MAX_COMPARAR)->values();
         if ($elegidos->isEmpty()) {
             $elegidos = $ranking->take(4)->pluck('id');
@@ -79,12 +86,15 @@ class ReporteLocalesService
             'ciudad' => $ciudad,
             'meses' => $meses,
             'ranking' => $ranking,
+            'perfil' => $perfil->map(fn ($p) => $p * 100),
+            'ultimas' => $nUltimas,
+            'recomendados' => $recomendados,
             'comparados' => $comparados,
             'elegidos' => $elegidos->all(),
             'contrataciones_mes' => $porMes('n'),
             'ocupacion_mes' => $porMes('ocupacion'),
             'mezcla' => $mezcla,
-            'conclusion' => $this->conclusion($comparados, $musico),
+            'conclusion' => $this->conclusion($comparados, $musico, $recomendados, $perfil, $nUltimas),
         ];
     }
 
@@ -111,17 +121,24 @@ class ReporteLocalesService
             });
     }
 
-    private function indicadores(Local $local, Collection $f, Collection $mias, ?int $miGeneroId): array
+    private function indicadores(Local $local, Collection $f, Collection $mias, ?int $miGeneroId, Collection $perfil): array
     {
         $conAsistencia = $f->whereNotNull('ocupacion');
         $mezcla = $f->countBy('genero')->sortDesc();
         $delGenero = $miGeneroId ? $f->where('genero_id', $miGeneroId) : collect();
+        $match = ReporteMusicoService::calcularMatch($perfil, $f);
 
         return [
             'id' => $local->id,
             'nombre' => $local->nombre,
             'tipo' => $local->tipo,
             'capacidad' => $local->capacidad,
+            'dueno_nombre' => $local->dueno_nombre,
+            'dueno_telefono' => $local->dueno_telefono,
+            'dueno_email' => $local->dueno_email,
+            'match' => $perfil->isNotEmpty() ? $match['match'] : null,
+            'afinidad' => $match['afinidad'],
+            'exito' => $match['exito'],
             'n' => $f->count(),
             'ocupacion' => $conAsistencia->count() ? $conAsistencia->avg('ocupacion') : null,
             'asistentes' => $conAsistencia->count() ? $conAsistencia->avg('asistentes') : null,
@@ -134,11 +151,19 @@ class ReporteLocalesService
         ];
     }
 
-    private function conclusion(Collection $c, ?Musico $musico): string
+    private function conclusion(Collection $c, ?Musico $musico, Collection $recomendados, Collection $perfil, int $nUltimas): string
     {
+        $match = '';
+        if ($recomendados->isNotEmpty()) {
+            $r = $recomendados->first();
+            $textoPerfil = $perfil->map(fn ($p, $g) => pct($p * 100, 0).' '.e(mb_strtolower($g)))->take(3)->join(', ', ' y ');
+            $match = ' Según tus últimas '.$nUltimas.' tocadas ('.$textoPerfil.'), tu mejor match donde aún no has tocado es <b>'.e($r['nombre']).'</b> ('.$r['match'].' %)'
+                .($r['dueno_nombre'] ? ': contacta a '.e($r['dueno_nombre']).' ('.e($r['dueno_telefono']).').' : '.');
+        }
+
         $conDatos = $c->where('n', '>', 0);
         if ($conDatos->count() < 2) {
-            return 'Elige al menos dos locales con contrataciones en el período para compararlos.';
+            return 'Elige al menos dos locales con contrataciones en el período para compararlos.'.$match;
         }
 
         $activo = $conDatos->sortByDesc('n')->first();
@@ -151,17 +176,11 @@ class ReporteLocalesService
         }
         $texto .= ' y <b>'.e($paga['nombre']).'</b> el que mejor paga ('.dinero($paga['pago'], 0).' por evento).';
 
-        if ($musico) {
-            // Para su género: más presencia del género × mejor pago × más ocupación.
-            $mejor = $conDatos->filter(fn ($l) => $l['mi_genero'] > 0)
-                ->sortByDesc(fn ($l) => $l['mi_genero'] / 100 * $l['pago'] * (($l['ocupacion'] ?? 50) / 100))->first();
-            $genero = mb_strtolower($musico->generoPrincipal->nombre);
-            $texto .= $mejor
-                ? ' Para la '.e($genero).', el mejor equilibrio entre presencia del género, pago y público es <b>'.e($mejor['nombre']).'</b> ('.pct($mejor['mi_genero'], 0).' de su música es '.e($genero)
-                    .($mejor['mis_tocadas'] ? ').' : ', y todavía no has tocado ahí).')
-                : ' Ninguno de estos locales contrató '.e($genero).' en el período.';
+        if ($musico && $c->whereNotNull('match')->isNotEmpty()) {
+            $mejor = $c->sortByDesc('match')->first();
+            $texto .= ' Entre los comparados, tu mayor match es <b>'.e($mejor['nombre']).'</b> ('.$mejor['match'].' %).';
         }
 
-        return $texto;
+        return $texto.$match;
     }
 }

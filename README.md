@@ -109,12 +109,12 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | e | Repertorio solicitado | Ingreso del estilo = IN·s_{k,e}/s_k; ranking y canciones que faltan en el repertorio |
 | f | Tipo de evento | Cantidad, ingreso, promedio y participación |
 | g | Comparación con su género | Promedio del grupo, diferencia %, posición (% que ganó menos) y percentil 75 |
-| h | Dónde tocar | Perfil musical a partir de sus **últimas 20 tocadas** (P = % de cada género) y **match %** con cada local: afinidad = Σ min(P_g, Q_g) con la mezcla de géneros del local (Q); éxito = ocupación del local con esos géneros (asistentes ÷ aforo); **match = 70 % · afinidad + 30 % · éxito**. Recomienda locales con match ≥ 50 % donde aún no ha tocado, con el **contacto del dueño**. También: géneros por mes, mezcla por local, pago y tendencia |
+| h | Dónde has tocado | Locales de su ciudad donde tocó en el período: veces, aforo, géneros que suenan, % de su género, pago y tendencia; géneros por mes y mezcla por local |
 | i | Éxito de las tocadas | Ocupación = asistentes ÷ capacidad del local × 100. Tus tocadas vs. tu género vs. todos los géneros, por mes y por local; % de llenos (≥ 90 %) y género que más llena cada local |
 
 Cada comparativa termina con una **conclusión en lenguaje natural**.
 
-**Comparar locales** (`/musico/locales`, `app/Services/ReporteLocalesService.php`): página aparte donde el músico elige una ciudad (Provincia → Ciudad), un rango de fechas y hasta 5 locales para verlos **lado a lado**: contrataciones, ocupación (asistentes ÷ capacidad), asistentes promedio, % de llenos, pago promedio por evento, género que más suena, presencia de su género y veces que tocó ahí. Incluye contrataciones y ocupación por mes, pago por local, mezcla de géneros, ranking de todos los locales de la ciudad y una conclusión (el más activo, el que más se llena, el que mejor paga y el mejor para su género). El flujo de contratación (`ContratacionService`) y la disponibilidad (`AgendaService`) generan los datos que el Core analiza.
+**Comparar locales** (`/musico/locales`, `app/Services/ReporteLocalesService.php`): página aparte con el **% de match** del músico con cada local: su perfil sale de sus **últimas 20 tocadas** (P = % de cada género); afinidad = Σ min(P_g, Q_g) con la mezcla de géneros del local (Q); éxito = ocupación del local con esos géneros (asistentes ÷ aforo); **match = 70 % · afinidad + 30 % · éxito**. Recomienda los locales con match ≥ 50 % donde aún no ha tocado, con aforo y **contacto del dueño**. Además el músico elige una ciudad (Provincia → Ciudad), un rango de fechas y hasta 5 locales para verlos **lado a lado**: contrataciones, ocupación (asistentes ÷ capacidad), asistentes promedio, % de llenos, pago promedio por evento, género que más suena, presencia de su género y veces que tocó ahí. Incluye contrataciones y ocupación por mes, pago por local, mezcla de géneros, ranking de todos los locales de la ciudad y una conclusión (el más activo, el que más se llena, el que mejor paga y el mejor para su género). El flujo de contratación (`ContratacionService`) y la disponibilidad (`AgendaService`) generan los datos que el Core analiza.
 
 ## Arquitectura MVC
 
@@ -145,4 +145,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-30 pruebas / 206 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+30 pruebas / 210 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.

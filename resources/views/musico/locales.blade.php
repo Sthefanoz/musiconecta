@@ -36,8 +36,9 @@
 
     // Filas de la tabla comparativa: [etiqueta, clave, formato, mayor es mejor]
     $metricas = [
+        ['Match contigo', 'match', 'match', true],
         ['Tipo', 'tipo', 'texto', null],
-        ['Capacidad', 'capacidad', 'entero', null],
+        ['Aforo', 'capacidad', 'entero', null],
         ['Contrataciones', 'n', 'entero', true],
         ['Ocupación promedio', 'ocupacion', 'pct', true],
         ['Asistentes promedio', 'asistentes', 'entero', true],
@@ -49,7 +50,7 @@
         ['Veces que tocaste ahí', 'mis_tocadas', 'entero', null],
     ];
     $formato = fn ($v, $f) => $v === null ? '—' : match ($f) {
-        'pct' => pct($v, 0), 'dinero' => dinero($v, 0), 'entero' => number_format(round($v), 0, ',', '.'), default => $v,
+        'pct' => pct($v, 0), 'match' => $v.'%', 'dinero' => dinero($v, 0), 'entero' => number_format(round($v), 0, ',', '.'), default => $v,
     };
 @endphp
 
@@ -64,9 +65,53 @@
         <div><label class="label">Hasta</label><input class="input" type="date" name="hasta" value="{{ $hasta->toDateString() }}"></div>
         <button class="btn btn-primary">Comparar</button>
         <a href="{{ route('musico.locales') }}" class="btn btn-light">Restablecer</a>
-        <p class="text-xs text-slate-500">Marca hasta {{ \App\Services\ReporteLocalesService::MAX_COMPARAR }} locales en la tabla de abajo. Si no eliges, se comparan los 4 con más actividad.</p>
+        <p class="text-xs text-slate-500">Marca hasta {{ \App\Services\ReporteLocalesService::MAX_COMPARAR }} locales en la tabla de abajo. Si no eliges, se comparan los 4 con mayor match contigo.</p>
     </div>
 </form>
+
+{{-- Match: perfil del músico según sus últimas tocadas y locales recomendados con el contacto del dueño --}}
+@if ($r['perfil']->isNotEmpty())
+    <div class="card mt-6">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+            <h2 class="mr-2 text-xl font-bold">Tu match con los locales</h2>
+            <span class="text-slate-500">Tu perfil según tus últimas {{ $r['ultimas'] }} tocadas:</span>
+            @foreach ($r['perfil'] as $g => $p)
+                <span class="badge bg-marca-100 text-marca-700">{{ $g }} {{ pct($p, 0) }}</span>
+            @endforeach
+        </div>
+
+        @if ($r['recomendados']->isNotEmpty())
+            <div class="mt-4 grid gap-4 md:grid-cols-3">
+                @foreach ($r['recomendados'] as $rec)
+                    <div class="rounded-xl border border-green-200 bg-green-50 p-5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <p class="text-xs font-semibold tracking-wider text-green-700 uppercase">Recomendado</p>
+                                <p class="mt-1 text-lg font-bold">{{ $rec['nombre'] }}</p>
+                                <p class="text-sm text-slate-500">{{ $rec['tipo'] }} · aforo {{ $rec['capacidad'] }} personas</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-3xl font-bold text-green-700">{{ $rec['match'] }}%</p>
+                                <p class="text-xs text-green-700">match</p>
+                            </div>
+                        </div>
+                        <div class="mt-3 h-2 w-full rounded-full bg-green-100"><div class="h-2 rounded-full bg-green-600" style="width: {{ $rec['match'] }}%"></div></div>
+                        <p class="mt-3 text-sm">Coincide un {{ pct($rec['afinidad'], 0) }} con lo que tocas · se llena al {{ pct($rec['exito'], 0) }} · {{ $rec['pago'] !== null ? dinero($rec['pago'], 0).' por evento · ' : '' }}aún no tocas ahí</p>
+                        @if ($rec['dueno_nombre'])
+                            <div class="mt-3 border-t border-green-200 pt-3 text-sm">
+                                <p class="font-semibold">{{ $rec['dueno_nombre'] }} <span class="font-normal text-slate-500">· dueño</span></p>
+                                <p class="text-slate-600">{{ $rec['dueno_telefono'] }} · <a class="text-marca-600 hover:underline" href="mailto:{{ $rec['dueno_email'] }}">{{ $rec['dueno_email'] }}</a></p>
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @else
+            <p class="mt-3 text-sm text-slate-500">No hay locales nuevos en {{ $r['ciudad']->nombre }} con un match de al menos 50 %.</p>
+        @endif
+        <p class="mt-3 text-xs text-slate-400">Match = 70 % afinidad (géneros de tus últimas tocadas vs. géneros que suenan en el local) + 30 % éxito (ocupación del local con esos géneros: asistentes ÷ aforo).</p>
+    </div>
+@endif
 
 @if ($c->isEmpty())
     <div class="card mt-6 text-center text-slate-500">No hay locales registrados en {{ $r['ciudad']->nombre }}.</div>
@@ -128,11 +173,16 @@
             <button form="filtros" class="btn btn-primary btn-sm">Comparar seleccionados</button>
         </div>
         <table class="tabla mt-4">
-            <thead><tr><th class="w-10"></th><th>Local</th><th>Tipo</th><th class="text-right">Capacidad</th><th class="text-right">Contrat.</th><th class="text-right">Ocupación</th><th class="text-right">Pago prom.</th><th>Género que más suena</th><th class="text-right">Tu género</th></tr></thead>
+            <thead><tr><th class="w-10"></th><th class="text-right">Match</th><th>Local</th><th>Tipo</th><th class="text-right">Aforo</th><th class="text-right">Contrat.</th><th class="text-right">Ocupación</th><th class="text-right">Pago prom.</th><th>Género que más suena</th><th class="text-right">Tu género</th></tr></thead>
             <tbody>
             @foreach ($r['ranking'] as $l)
                 <tr @class(['bg-marca-50' => in_array($l['id'], $r['elegidos'])])>
                     <td><input form="filtros" type="checkbox" name="locales[]" value="{{ $l['id'] }}" class="size-4 accent-marca-600" @checked(in_array($l['id'], $r['elegidos']))></td>
+                    <td class="text-right">
+                        @if ($l['match'] !== null)
+                            <span class="badge {{ $l['match'] >= 75 ? 'bg-green-100 text-green-700' : ($l['match'] >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600') }}">{{ $l['match'] }}%</span>
+                        @else — @endif
+                    </td>
                     <td class="font-medium">{{ $l['nombre'] }}</td>
                     <td>{{ $l['tipo'] }}</td>
                     <td class="text-right">{{ $l['capacidad'] ?? '—' }}</td>
