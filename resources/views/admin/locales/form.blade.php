@@ -34,9 +34,31 @@
             @error('direccion')<p class="error">{{ $message }}</p>@enderror
         </div>
         <div>
-            <label class="label" for="capacidad">Capacidad (personas)</label>
+            <label class="label" for="capacidad">Aforo (personas)</label>
             <input class="input" id="capacidad" name="capacidad" type="number" min="1" value="{{ old('capacidad', $local->capacidad) }}">
             @error('capacidad')<p class="error">{{ $message }}</p>@enderror
+        </div>
+    </div>
+
+    <div class="border-t border-slate-100 pt-4">
+        <p class="label">Dueño / administrador del local</p>
+        <p class="mb-3 text-xs text-slate-500">Los músicos ven estos datos en sus recomendaciones para contactar al local y ofrecerse a tocar.</p>
+        <div class="grid gap-4 sm:grid-cols-3">
+            <div>
+                <label class="label" for="dueno_nombre">Nombre</label>
+                <input class="input" id="dueno_nombre" name="dueno_nombre" value="{{ old('dueno_nombre', $local->dueno_nombre) }}">
+                @error('dueno_nombre')<p class="error">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label class="label" for="dueno_telefono">Teléfono</label>
+                <input class="input" id="dueno_telefono" name="dueno_telefono" value="{{ old('dueno_telefono', $local->dueno_telefono) }}" placeholder="0991234567">
+                @error('dueno_telefono')<p class="error">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label class="label" for="dueno_email">Correo</label>
+                <input class="input" id="dueno_email" name="dueno_email" type="email" value="{{ old('dueno_email', $local->dueno_email) }}">
+                @error('dueno_email')<p class="error">{{ $message }}</p>@enderror
+            </div>
         </div>
     </div>
 

@@ -238,17 +238,42 @@
     <p class="subtitulo">Qué géneros se han tocado en los locales de {{ $locales['ciudad'] }} ({{ $locales['total'] }} contrataciones en el período) y dónde tiene demanda {{ mb_strtolower($locales['genero']) }}.</p>
 
     @if ($locales['total'] > 0)
+        @if ($locales['perfil']->isNotEmpty())
+            <div class="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                <span class="text-slate-500">Tu perfil según tus últimas {{ $locales['ultimas'] }} tocadas:</span>
+                @foreach ($locales['perfil'] as $g => $p)
+                    <span class="badge bg-marca-100 text-marca-700">{{ $g }} {{ pct($p, 0) }}</span>
+                @endforeach
+            </div>
+        @endif
+
         @if ($locales['recomendados']->isNotEmpty())
             <div class="mt-4 grid gap-4 md:grid-cols-3">
                 @foreach ($locales['recomendados'] as $r)
                     <div class="rounded-xl border border-green-200 bg-green-50 p-5">
-                        <p class="text-xs font-semibold tracking-wider text-green-700 uppercase">Recomendado</p>
-                        <p class="mt-1 text-lg font-bold">{{ $r['local'] }}</p>
-                        <p class="text-sm text-slate-500">{{ $r['tipo'] }}</p>
-                        <p class="mt-2 text-sm">{{ $r['mi_genero'] }} contrataciones de {{ mb_strtolower($locales['genero']) }} · {{ dinero($r['pago_promedio'], 0) }} por evento · aún no tocas ahí</p>
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <p class="text-xs font-semibold tracking-wider text-green-700 uppercase">Recomendado</p>
+                                <p class="mt-1 text-lg font-bold">{{ $r['local'] }}</p>
+                                <p class="text-sm text-slate-500">{{ $r['tipo'] }} · aforo {{ $r['aforo'] }} personas</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-3xl font-bold text-green-700">{{ $r['match'] }}%</p>
+                                <p class="text-xs text-green-700">match</p>
+                            </div>
+                        </div>
+                        <div class="mt-3 h-2 w-full rounded-full bg-green-100"><div class="h-2 rounded-full bg-green-600" style="width: {{ $r['match'] }}%"></div></div>
+                        <p class="mt-3 text-sm">Coincide un {{ pct($r['afinidad'], 0) }} con lo que tocas · se llena al {{ pct($r['exito'], 0) }} · {{ dinero($r['pago_promedio'], 0) }} por evento · aún no tocas ahí</p>
+                        @if ($r['dueno_nombre'])
+                            <div class="mt-3 border-t border-green-200 pt-3 text-sm">
+                                <p class="font-semibold">{{ $r['dueno_nombre'] }}</p>
+                                <p class="text-slate-600">{{ $r['dueno_telefono'] }} · <a class="text-marca-600 hover:underline" href="mailto:{{ $r['dueno_email'] }}">{{ $r['dueno_email'] }}</a></p>
+                            </div>
+                        @endif
                     </div>
                 @endforeach
             </div>
+            <p class="mt-2 text-xs text-slate-400">Match = 70 % afinidad (géneros de tus últimas tocadas vs. géneros que suenan en el local) + 30 % éxito (ocupación del local con esos géneros: asistentes ÷ aforo).</p>
         @endif
 
         <div class="mt-6 grid gap-6 lg:grid-cols-2">
@@ -263,12 +288,14 @@
         </div>
 
         <table class="tabla mt-6">
-            <thead><tr><th>Local</th><th>Tipo</th><th>Género que más suena</th><th class="text-right">Contrat.</th><th class="text-right">De tu género</th><th class="text-right">Part.</th><th class="text-right">Pago prom.</th><th class="text-right">Tendencia</th><th class="text-right">Tú tocaste</th></tr></thead>
+            <thead><tr><th class="text-right">Match</th><th>Local</th><th>Tipo</th><th class="text-right">Aforo</th><th>Género que más suena</th><th class="text-right">Contrat.</th><th class="text-right">De tu género</th><th class="text-right">% de tu género</th><th class="text-right">Pago prom.</th><th class="text-right">Tendencia</th><th class="text-right">Tú tocaste</th></tr></thead>
             <tbody>
             @foreach ($locales['locales'] as $l)
                 <tr>
+                    <td class="text-right"><span class="badge {{ $l['match'] >= 75 ? 'bg-green-100 text-green-700' : ($l['match'] >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600') }}">{{ $l['match'] }}%</span></td>
                     <td class="font-medium">{{ $l['local'] }}</td>
                     <td>{{ $l['tipo'] }}</td>
+                    <td class="text-right">{{ $l['aforo'] }}</td>
                     <td>{{ $l['genero_dominante'] }}</td>
                     <td class="text-right">{{ $l['total'] }}</td>
                     <td class="text-right">{{ $l['mi_genero'] }}</td>

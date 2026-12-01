@@ -55,10 +55,11 @@ class LocalesTest extends TestCase
     {
         $this->actingAs($this->admin)->post('/admin/locales', [
             'nombre' => 'Peña El Chagra', 'tipo' => 'Peña', 'direccion' => 'Guápulo', 'capacidad' => 90, 'activo' => 1,
+            'dueno_nombre' => 'Rocío Benalcázar', 'dueno_telefono' => '0991234567', 'dueno_email' => 'rocio@pena.test',
             'provincia_id' => $this->quito->provincia_id, 'ciudad_id' => $this->quito->id,
         ])->assertRedirect('/admin/locales')->assertSessionHasNoErrors();
 
-        $this->assertDatabaseHas('locales', ['nombre' => 'Peña El Chagra', 'ciudad_id' => $this->quito->id, 'activo' => true]);
+        $this->assertDatabaseHas('locales', ['nombre' => 'Peña El Chagra', 'ciudad_id' => $this->quito->id, 'activo' => true, 'dueno_nombre' => 'Rocío Benalcázar']);
         $this->get('/admin/locales')->assertOk()->assertSee('Peña El Chagra');
         $this->get('/admin/locales/crear')->assertOk()->assertSee('data-provincia', false);
     }
@@ -71,7 +72,8 @@ class LocalesTest extends TestCase
         $this->actingAs($this->admin)->post('/admin/locales', [
             'nombre' => 'Bar Uno', 'tipo' => 'Nave espacial', 'direccion' => 'X',
             'provincia_id' => $cuenca->provincia_id, 'ciudad_id' => $this->quito->id,   // Quito no es de Azuay
-        ])->assertSessionHasErrors(['tipo', 'ciudad_id']);
+            'dueno_nombre' => 'X', 'dueno_telefono' => '12345', 'dueno_email' => 'no-es-correo',
+        ])->assertSessionHasErrors(['tipo', 'ciudad_id', 'capacidad', 'dueno_telefono', 'dueno_email']);
 
         $this->post('/admin/locales', [
             'nombre' => 'Bar Uno', 'tipo' => 'Bar', 'direccion' => 'X',
@@ -284,5 +286,15 @@ class LocalesTest extends TestCase
         $this->assertSame(1, $r['locales']->firstWhere('local', 'Peña')['mis_veces']);
         $this->assertSame('Salsa', $r['locales']->firstWhere('local', 'Salsoteca')['genero_dominante']);
         $this->assertStringContainsString('Hotel', $r['conclusion']);
+
+        // Match: su perfil (últimas tocadas) es 100 % música andina.
+        $this->assertEquals(['Música andina' => 100.0], $r['perfil']->all());
+        $this->assertEquals(100, $hotelFila['afinidad']);           // el hotel solo contrató música andina
+        $this->assertEquals(85, $hotelFila['match']);               // 70 % · 1 + 30 % · 50 (sin datos de aforo → 50 %)
+        $salsa = $r['locales']->firstWhere('local', 'Salsoteca');
+        $this->assertEquals(0, $salsa['afinidad']);                  // nada en común
+        $this->assertEquals(15, $salsa['match']);
+        $this->assertEquals([85, 85, 15], $r['locales']->pluck('match')->all()); // la tabla se ordena por match
+        $this->assertSame('Salsoteca', $r['locales']->last()['local']);
     }
 }

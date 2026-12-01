@@ -13,7 +13,7 @@ class Local extends Model
     /** Tipos de local disponibles en el formulario (dropdown). */
     public const TIPOS = ['Bar', 'Peña', 'Restaurante', 'Café cultural', 'Hotel', 'Salón de eventos', 'Discoteca', 'Teatro'];
 
-    protected $fillable = ['ciudad_id', 'nombre', 'tipo', 'direccion', 'capacidad', 'activo'];
+    protected $fillable = ['ciudad_id', 'nombre', 'tipo', 'direccion', 'capacidad', 'dueno_nombre', 'dueno_telefono', 'dueno_email', 'activo'];
 
     protected $attributes = ['activo' => true];
 

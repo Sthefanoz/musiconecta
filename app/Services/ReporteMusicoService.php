@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\EstadoContratacion;
+use App\Models\Local;
 use App\Models\Musico;
 use Illuminate\Support\Carbon;
 use Carbon\CarbonPeriod;
@@ -358,7 +359,14 @@ class ReporteMusicoService
      *   participación del género en un local = n_{local,género} / n_{local} × 100
      *   pago promedio = Σ IN_k / n  (ingreso neto por evento, después de la comisión)
      *   tendencia = contrataciones de su género en los últimos 3 meses del rango vs. los 3 anteriores
-     * Recomendación: locales donde su género tiene demanda y él todavía no ha tocado (demanda × pago).
+     *
+     * MATCH % con cada local, a partir de sus ÚLTIMAS tocadas (no solo de su género principal):
+     *   perfil P = % de cada género en sus últimas 20 tocadas (como solista y con sus bandas)
+     *   mezcla Q = % de cada género en las contrataciones del local
+     *   afinidad = Σ_g min(P_g, Q_g)                 (0 = nada en común, 1 = idénticos)
+     *   éxito    = ocupación promedio del local con esos géneros (asistentes ÷ aforo); 50 % si no hay datos
+     *   match    = 70 % · afinidad + 30 % · éxito
+     * Recomendación: locales con afinidad > 0 donde todavía no ha tocado, ordenados por match.
      */
     public function dondeTocar(): array
     {
@@ -376,11 +384,12 @@ class ReporteMusicoService
             ->where('l.ciudad_id', $ciudad->id)
             ->where('c.fecha_evento', '>=', $this->desde->toDateString())
             ->where('c.fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
-            ->select(['c.id', 'c.fecha_evento', 'c.monto_total', 'c.comision', 'l.id as local_id', 'l.nombre as local', 'l.tipo', 'g.id as genero_id', 'g.nombre as genero'])
+            ->select(['c.id', 'c.fecha_evento', 'c.monto_total', 'c.comision', 'c.asistentes', 'l.capacidad', 'l.id as local_id', 'l.nombre as local', 'l.tipo', 'g.id as genero_id', 'g.nombre as genero'])
             ->get()
             ->map(function ($f) {
                 $f->mes = substr($f->fecha_evento, 0, 7);
                 $f->neto = (float) $f->monto_total - (float) $f->comision;
+                $f->ocupacion = $f->asistentes !== null && $f->capacidad > 0 ? (int) $f->asistentes / (int) $f->capacidad * 100 : null;
 
                 return $f;
             });
@@ -388,6 +397,22 @@ class ReporteMusicoService
         // Contrataciones en las que el músico participó (como solista o con una banda).
         $mias = DB::table('repartos')->where('musico_id', $this->musico->id)
             ->whereIn('contratacion_id', $filas->pluck('id'))->pluck('contratacion_id')->flip();
+
+        // Perfil musical: géneros de sus últimas 20 tocadas realizadas (hasta el fin del rango).
+        $ultimas = DB::table('repartos as r')
+            ->join('contrataciones as c', 'c.id', '=', 'r.contratacion_id')
+            ->join('servicios as s', 's.id', '=', 'c.servicio_id')
+            ->leftJoin('bandas as b', 'b.id', '=', 's.banda_id')
+            ->leftJoin('musicos as m', 'm.id', '=', 's.musico_id')
+            ->join('generos as g', 'g.id', '=', DB::raw('coalesce(b.genero_id, m.genero_principal_id)'))
+            ->where('r.musico_id', $this->musico->id)
+            ->where('c.estado', EstadoContratacion::Realizada->value)
+            ->where('c.fecha_evento', '<', $this->hasta->copy()->addDay()->toDateString())
+            ->orderByDesc('c.fecha_evento')
+            ->limit(20)
+            ->pluck('g.nombre');
+        $perfil = $ultimas->countBy()->map(fn ($n) => $n / max(1, $ultimas->count()))->sortDesc();
+        $datosLocales = Local::whereIn('id', $filas->pluck('local_id')->unique())->get()->keyBy('id');
 
         // 1. Géneros tocados en los locales por mes (top 5 + "Otros").
         $topGeneros = $filas->countBy('genero')->sortDesc()->keys()->take(5)->values();
@@ -403,14 +428,25 @@ class ReporteMusicoService
         // 2. Detalle por local.
         $recientes = array_slice($meses, -3);
         $previos = array_slice($meses, -6, 3);
-        $locales = $filas->groupBy('local_id')->map(function ($g) use ($miGenero, $mias, $recientes, $previos) {
+        $locales = $filas->groupBy('local_id')->map(function ($g) use ($miGenero, $mias, $recientes, $previos, $perfil, $datosLocales) {
             $delGenero = $g->where('genero_id', $miGenero->id);
             $mezcla = $g->countBy('genero')->sortDesc();
+            $local = $datosLocales[$g->first()->local_id];
+
+            // Match: afinidad entre lo que él toca y lo que suena en el local + éxito (aforo) de esos géneros ahí.
+            $afinidad = $perfil->map(fn ($p, $genero) => min($p, ($mezcla[$genero] ?? 0) / $g->count()))->sum();
+            $conAforo = $g->whereIn('genero', $perfil->keys())->whereNotNull('ocupacion');
+            $conAforo = $conAforo->isNotEmpty() ? $conAforo : $g->whereNotNull('ocupacion');
+            $exito = $conAforo->isNotEmpty() ? $conAforo->avg('ocupacion') : 50.0;
 
             return [
-                'id' => $g->first()->local_id,
-                'local' => $g->first()->local,
-                'tipo' => $g->first()->tipo,
+                'id' => $local->id,
+                'local' => $local->nombre,
+                'tipo' => $local->tipo,
+                'aforo' => $local->capacidad,
+                'dueno_nombre' => $local->dueno_nombre,
+                'dueno_telefono' => $local->dueno_telefono,
+                'dueno_email' => $local->dueno_email,
                 'total' => $g->count(),
                 'mi_genero' => $delGenero->count(),
                 'participacion' => $g->count() ? $delGenero->count() / $g->count() * 100 : 0,
@@ -419,12 +455,15 @@ class ReporteMusicoService
                 'mezcla' => $mezcla,
                 'mis_veces' => $g->filter(fn ($f) => $mias->has($f->id))->count(),
                 'tendencia' => $delGenero->whereIn('mes', $recientes)->count() - $delGenero->whereIn('mes', $previos)->count(),
+                'afinidad' => $afinidad * 100,
+                'exito' => $exito,
+                'match' => round(70 * $afinidad + 0.30 * $exito),
             ];
-        })->sortByDesc(fn ($l) => [$l['mi_genero'], $l['total']])->values();
+        })->sortByDesc(fn ($l) => [$l['match'], $l['total']])->values();
 
-        // 3. Recomendados: su género tiene demanda ahí y él todavía no ha tocado.
-        $recomendados = $locales->filter(fn ($l) => $l['mi_genero'] > 0 && $l['mis_veces'] === 0)
-            ->sortByDesc(fn ($l) => $l['mi_genero'] * $l['pago_promedio'])->values()->take(3);
+        // 3. Recomendados: mayor match (mínimo 50 %) entre los locales con afinidad donde todavía no ha tocado.
+        $recomendados = $locales->filter(fn ($l) => $l['afinidad'] > 0 && $l['match'] >= 50 && $l['mis_veces'] === 0)
+            ->sortByDesc('match')->values()->take(3);
 
         // 4. Mezcla de géneros por local (porcentaje), para los 8 locales con más actividad.
         $mezclaLocales = $locales->sortByDesc('total')->take(8)->values();
@@ -445,21 +484,21 @@ class ReporteMusicoService
         // Conclusión
         if ($filas->isEmpty()) {
             $conclusion = 'Todavía no hay contrataciones registradas en locales de '.e($ciudad->nombre).' en este período.';
+        } elseif ($perfil->isEmpty()) {
+            $conclusion = 'Todavía no tienes tocadas realizadas: cuando las tengas, se calculará tu match con cada local de '.e($ciudad->nombre).'.';
         } else {
-            $genero = mb_strtolower($miGenero->nombre);
-            $donde = $locales->first();
-            $conclusion = '';
-            if ($donde['mi_genero'] > 0) {
-                $conclusion = 'En '.e($ciudad->nombre).', donde más se contrata '.e($genero).' es <b>'.e($donde['local']).'</b> ('.$donde['mi_genero'].' veces, '.pct($donde['participacion'], 0).' de su música). ';
-            }
+            $textoPerfil = $perfil->map(fn ($p, $g) => pct($p * 100, 0).' '.e(mb_strtolower($g)))->take(3)->join(', ', ' y ');
+            $conclusion = 'Según tus últimas '.$ultimas->count().' tocadas ('.$textoPerfil.'), ';
             if ($recomendados->isNotEmpty()) {
                 $r = $recomendados->first();
-                $conclusion .= 'Te conviene ir a <b>'.e($r['local']).'</b>: contrató '.e($genero).' '.$r['mi_genero'].' '.($r['mi_genero'] === 1 ? 'vez' : 'veces')
-                    .' y paga '.dinero($r['pago_promedio'], 0).' en promedio por evento, pero todavía no has tocado ahí.';
-            } elseif ($donde['mi_genero'] > 0) {
-                $conclusion .= 'Ya tocaste en todos los locales que contratan tu género: busca locales donde domine un género cercano al tuyo.';
+                $conclusion .= 'el local con mejor match donde aún no has tocado es <b>'.e($r['local']).'</b> (<b>'.$r['match'].' %</b>): '
+                    .'su música coincide en un '.pct($r['afinidad'], 0).' con la tuya y se llena al '.pct($r['exito'], 0).' de su aforo de '.$r['aforo'].' personas.';
+                if ($r['dueno_nombre']) {
+                    $conclusion .= ' Contacta a '.e($r['dueno_nombre']).' ('.e($r['dueno_telefono']).').';
+                }
             } else {
-                $conclusion = 'Ningún local de '.e($ciudad->nombre).' contrató '.e($genero).' en este período; el género que más se toca es <b>'.e($topGeneros->first()).'</b>.';
+                $mejor = $locales->first();
+                $conclusion .= 'tu mejor match es <b>'.e($mejor['local']).'</b> ('.$mejor['match'].' %), donde ya has tocado. No hay locales nuevos con géneros en común contigo.';
             }
         }
 
@@ -468,6 +507,8 @@ class ReporteMusicoService
             'series' => $series->all(),
             'locales' => $locales,
             'recomendados' => $recomendados,
+            'perfil' => $perfil->map(fn ($p) => $p * 100),
+            'ultimas' => $ultimas->count(),
             'mezcla' => $mezcla,
             'genero' => $miGenero->nombre,
             'ciudad' => $ciudad->nombre,

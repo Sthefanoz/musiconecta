@@ -400,13 +400,20 @@ class DemoSeeder extends Seeder
 
     private function crearLocales(): void
     {
-        foreach (self::LOCALES as [$ciudad, $nombre, $tipo, $direccion, $capacidad, $generos]) {
+        $duenos = ['Patricio Endara', 'Mariana Coronel', 'Jorge Salvador', 'Rocío Benalcázar', 'Esteban Moncayo', 'Lucía Arteaga',
+            'Andrés Viteri', 'Carmen Proaño', 'Diego Montúfar', 'Isabel Larrea', 'Fabián Ordóñez', 'Gabriela Peñaherrera',
+            'Hugo Cárdenas', 'Silvia Torres', 'Raúl Espinosa', 'Teresa Vallejo', 'Marcelo Andrade'];
+
+        foreach (self::LOCALES as $i => [$ciudad, $nombre, $tipo, $direccion, $capacidad, $generos]) {
             $local = Local::create([
                 'ciudad_id' => $this->ciudades[$ciudad],
                 'nombre' => $nombre,
                 'tipo' => $tipo,
                 'direccion' => $direccion,
                 'capacidad' => $capacidad,
+                'dueno_nombre' => $duenos[$i % count($duenos)],
+                'dueno_telefono' => '09'.mt_rand(10000000, 99999999),
+                'dueno_email' => $this->slug($nombre).'@locales.test',
             ]);
             $this->locales[$this->ciudades[$ciudad]][] = [
                 'modelo' => $local,

@@ -58,7 +58,7 @@ El Core compara a cada músico con **los músicos de su mismo género principal 
 | Módulo (rol administrador) | Ruta | Cómo alimenta al Core |
 |---|---|---|
 | **Músicos** (CRUD + verificación; solo se eliminan si no tienen historial) | `/admin/musicos` | Género principal + ciudad definen el grupo de comparación (comparativa *g*). La cédula identifica a quién se le paga cada reparto. |
-| **Locales** (CRUD, con Provincia → Ciudad) | `/admin/locales` | Cada contratación registra el local donde se tocó; su **capacidad** (obligatoria) permite medir la ocupación. Alimenta las comparativas *Dónde tocar* (*h*) y *Éxito de las tocadas* (*i*). |
+| **Locales** (CRUD, con Provincia → Ciudad) | `/admin/locales` | Cada contratación registra el local donde se tocó; su **aforo** (obligatorio) permite medir la ocupación y guarda los **datos del dueño** (nombre, teléfono y correo, validados en el servidor) que el músico ve en sus recomendaciones. Alimenta las comparativas *Dónde tocar* (*h*) y *Éxito de las tocadas* (*i*). |
 | **Canciones** (CRUD) | `/admin/canciones` | El estilo de cada canción reparte el ingreso en la comparativa *Repertorio solicitado* (*e*). Muestra cuántas veces se pidió cada una. |
 | **Ciudades** (CRUD, ligadas a provincia) | `/admin/ciudades` | Segmentan la comparación con el género. |
 | **Catálogos**: géneros, provincias, tipos de servicio, tipos de evento | `/admin/catalogos/{catálogo}` | Agrupan las comparativas *c* (servicio) y *f* (tipo de evento). |
@@ -109,7 +109,7 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | e | Repertorio solicitado | Ingreso del estilo = IN·s_{k,e}/s_k; ranking y canciones que faltan en el repertorio |
 | f | Tipo de evento | Cantidad, ingreso, promedio y participación |
 | g | Comparación con su género | Promedio del grupo, diferencia %, posición (% que ganó menos) y percentil 75 |
-| h | Dónde tocar | Géneros tocados por mes en los locales de su ciudad (género del músico o banda), participación de su género en cada local, pago promedio, tendencia y locales recomendados donde aún no ha tocado |
+| h | Dónde tocar | Perfil musical a partir de sus **últimas 20 tocadas** (P = % de cada género) y **match %** con cada local: afinidad = Σ min(P_g, Q_g) con la mezcla de géneros del local (Q); éxito = ocupación del local con esos géneros (asistentes ÷ aforo); **match = 70 % · afinidad + 30 % · éxito**. Recomienda locales con match ≥ 50 % donde aún no ha tocado, con el **contacto del dueño**. También: géneros por mes, mezcla por local, pago y tendencia |
 | i | Éxito de las tocadas | Ocupación = asistentes ÷ capacidad del local × 100. Tus tocadas vs. tu género vs. todos los géneros, por mes y por local; % de llenos (≥ 90 %) y género que más llena cada local |
 
 Cada comparativa termina con una **conclusión en lenguaje natural**.
@@ -145,4 +145,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-30 pruebas / 196 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+30 pruebas / 206 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.

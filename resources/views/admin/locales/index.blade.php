@@ -21,14 +21,19 @@
 
 <div class="card mt-6 overflow-x-auto">
     <table class="tabla">
-        <thead><tr><th>Local</th><th>Tipo</th><th>Ciudad</th><th>Dirección</th><th class="text-right">Capacidad</th><th class="text-right">Contrataciones</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Local</th><th>Tipo</th><th>Ciudad</th><th>Dueño</th><th class="text-right">Aforo</th><th class="text-right">Contrataciones</th><th>Estado</th><th></th></tr></thead>
         <tbody>
         @forelse ($locales as $l)
             <tr @class(['opacity-60' => ! $l->activo])>
                 <td class="font-medium">{{ $l->nombre }}</td>
                 <td>{{ $l->tipo }}</td>
                 <td>{{ $l->ciudad->nombre }} <span class="text-slate-400">· {{ $l->ciudad->provincia->nombre }}</span></td>
-                <td class="text-slate-500">{{ $l->direccion }}</td>
+                <td>
+                    @if ($l->dueno_nombre)
+                        {{ $l->dueno_nombre }}
+                        <span class="block text-xs text-slate-400">{{ $l->dueno_telefono }} · {{ $l->dueno_email }}</span>
+                    @else <span class="text-slate-400">—</span> @endif
+                </td>
                 <td class="text-right">{{ $l->capacidad ?? '—' }}</td>
                 <td class="text-right">{{ $l->contrataciones_count }}</td>
                 <td><span class="badge {{ $l->activo ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600' }}">{{ $l->activo ? 'Activo' : 'Inactivo' }}</span></td>

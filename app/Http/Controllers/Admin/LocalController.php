@@ -82,10 +82,16 @@ class LocalController extends Controller
             'direccion' => ['required', 'string', 'max:255'],
             // Obligatoria: con ella se mide qué tan llena estuvo cada tocada (asistentes / capacidad).
             'capacidad' => ['required', 'integer', 'min:1', 'max:100000'],
+            // Contacto del dueño / administrador del local (validado en el servidor).
+            'dueno_nombre' => ['required', 'string', 'max:150'],
+            'dueno_telefono' => ['required', 'regex:/^0\d{8,9}$/'],
+            'dueno_email' => ['required', 'email:rfc', 'max:150'],
             'activo' => ['nullable', 'boolean'],
             ...Ubicacion::reglas($request),
         ], [
+            'dueno_email.email' => 'El correo del dueño no es válido.',
             'nombre.unique' => 'Ya existe un local con ese nombre en esa ciudad.',
+            'dueno_telefono.regex' => 'El teléfono debe empezar con 0 y tener 9 dígitos (fijo, ej.: 022345678) o 10 (celular, ej.: 0991234567).',
             ...Ubicacion::mensajes(),
         ]);
 
