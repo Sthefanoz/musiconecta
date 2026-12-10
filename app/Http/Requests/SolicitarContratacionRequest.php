@@ -10,7 +10,21 @@ class SolicitarContratacionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->esCliente() ?? false;
+        return $this->user()?->esCliente() || $this->user()?->esLocal();
+    }
+
+    /** Si contrata el dueño de un local, el evento es siempre en su local (no se confía en lo que envía el formulario). */
+    protected function prepareForValidation(): void
+    {
+        $local = $this->user()?->esLocal() ? $this->user()->local?->loadMissing('ciudad') : null;
+        if ($local) {
+            $this->merge([
+                'local_id' => $local->id,
+                'ciudad_id' => $local->ciudad_id,
+                'provincia_id' => $local->ciudad->provincia_id,
+                'direccion' => $local->direccion,
+            ]);
+        }
     }
 
     public function rules(): array

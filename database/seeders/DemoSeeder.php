@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Datos de demostración: ~14 meses de historial para que las comparativas del Core tengan contenido.
- * Cuentas: admin@ / andres@ / maria@musiconecta.test — contraseña "password".
+ * Cuentas: admin@ / andres@ / maria@ / local@musiconecta.test — contraseña "password".
  */
 class DemoSeeder extends Seeder
 {
@@ -320,6 +320,26 @@ class DemoSeeder extends Seeder
         $c = $this->svc->solicitar($this->clientes[7], $andresClase, $this->datos($this->dia(8), '10:00', 2, 'Otro', 'Online'), []);
         $this->svc->responder($c, false);
 
+        // Propuestas de músicos a la Peña El Chagra: una pendiente y una rechazada.
+        $propuestas = app(\App\Services\PropuestaLocalService::class);
+        $chagra = Local::where('nombre', self::LOCAL_CON_CUENTA)->first();
+        foreach ([['Bolero de Barrio', 10, 'Noche de boleros para parejas, dos horas.'], ['Camila Pop', 15, 'Pop acústico para un viernes.']] as $i => [$nombre, $dias, $mensaje]) {
+            $m = Musico::where('nombre_artistico', $nombre)->first();
+            $p = $propuestas->proponer($m, $chagra, [
+                'servicio_id' => $m->servicios()->value('id'), 'tipo_evento_id' => $this->tiposEvento['Bar / restaurante'],
+                'fecha_evento' => $this->dia($dias), 'hora_inicio' => '21:00', 'horas' => 2, 'mensaje' => $mensaje,
+            ]);
+            if ($i === 1) {
+                $propuestas->rechazar($p, 'Esa noche ya tenemos programación; escríbenos para el próximo mes.');
+            }
+        }
+
+        // Avisos de ejemplo (campana): solicitudes por responder de Andrés, la aceptada de María y las propuestas del local.
+        $avisos = app(\App\Services\Notificador::class);
+        Contratacion::deMusico($andres)->where('estado', Estado::Solicitada->value)->get()->each(fn ($c) => $avisos->solicitudNueva($c));
+        Contratacion::where('cliente_id', $maria->id)->where('estado', Estado::Aceptada->value)->get()->each(fn ($c) => $avisos->solicitudRespondida($c, true));
+        $chagra->propuestas()->get()->each(fn ($p) => $p->estado === \App\Models\PropuestaLocal::PENDIENTE ? $avisos->propuestaNueva($p) : $avisos->propuestaRespondida($p));
+
         // Bloqueo manual
         $andres->bloqueos()->create(['inicio' => $this->dia(9).' 00:00:00', 'fin' => $this->dia(9).' 23:59:59', 'motivo' => 'Viaje a Cuenca']);
     }
@@ -441,6 +461,9 @@ class DemoSeeder extends Seeder
     /** Locales donde Andrés nunca ha tocado en la demo: su género tiene demanda ahí y deben aparecer como recomendados. */
     private const SIN_ANDRES = ['Peña El Chagra', 'Hotel Mirador del Pichincha'];
 
+    /** Local de la cuenta principal de dueño en la demo (local@musiconecta.test). */
+    private const LOCAL_CON_CUENTA = 'Peña El Chagra';
+
     /** Tipos de local donde ocurre cada tipo de evento y probabilidad de que el evento sea en un local registrado. */
     private const LOCAL_POR_EVENTO = [
         'Bar / restaurante' => [['Bar', 'Peña', 'Restaurante', 'Café cultural', 'Discoteca'], 100],
@@ -472,6 +495,12 @@ class DemoSeeder extends Seeder
                 'dueno_telefono' => '09'.mt_rand(10000000, 99999999),
                 'dueno_email' => $this->slug($nombre).'@locales.test',
             ]);
+            // Cada dueño tiene su cuenta (correo del local, contraseña "password"): recibe propuestas y contrata para su local.
+            // La Peña El Chagra usa la cuenta principal de la demo: local@musiconecta.test.
+            $email = $nombre === self::LOCAL_CON_CUENTA ? 'local@musiconecta.test' : $local->dueno_email;
+            $dueno = User::create(['name' => $local->dueno_nombre, 'email' => $email, 'password' => 'password',
+                'rol' => 'local', 'telefono' => $local->dueno_telefono]);
+            $local->update(['user_id' => $dueno->id, 'dueno_email' => $email]);
             $this->locales[$this->ciudades[$ciudad]][] = [
                 'modelo' => $local,
                 'afines' => array_map(fn ($g) => $this->generos[$g], $generos),

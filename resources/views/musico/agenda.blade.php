@@ -41,15 +41,25 @@
     <form method="POST" action="{{ route('musico.agenda.store') }}" class="card h-fit space-y-4">
         @csrf
         <h2 class="text-lg font-bold">Bloquear horario</h2>
-        <div>
-            <label class="label">Fecha</label>
-            <input class="input" type="date" name="fecha" min="{{ now()->toDateString() }}" value="{{ old('fecha') }}" required>
-        </div>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="todo_el_dia" value="1" class="accent-marca-600" @checked(old('todo_el_dia'))> Todo el día</label>
         <div class="grid grid-cols-2 gap-3">
-            <div><label class="label">Desde</label><input class="input" type="time" name="hora_inicio" value="{{ old('hora_inicio') }}"></div>
-            <div><label class="label">Hasta</label><input class="input" type="time" name="hora_fin" value="{{ old('hora_fin') }}"></div>
+            <div>
+                <label class="label">Desde el día</label>
+                <input class="input" type="date" name="fecha_inicio" min="{{ now()->toDateString() }}" value="{{ old('fecha_inicio') }}" required>
+                @error('fecha_inicio')<p class="error">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label class="label">Hasta el día</label>
+                <input class="input" type="date" name="fecha_fin" min="{{ now()->toDateString() }}" value="{{ old('fecha_fin') }}">
+                @error('fecha_fin')<p class="error">{{ $message }}</p>@enderror
+            </div>
         </div>
+        <p class="-mt-2 text-xs text-slate-500">Deja "Hasta el día" vacío para bloquear un solo día.</p>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="todo_el_dia" value="1" class="accent-marca-600" @checked(old('todo_el_dia'))> Días completos</label>
+        <div class="grid grid-cols-2 gap-3">
+            <div><label class="label">Hora desde</label><input class="input" type="time" name="hora_inicio" value="{{ old('hora_inicio') }}"></div>
+            <div><label class="label">Hora hasta</label><input class="input" type="time" name="hora_fin" value="{{ old('hora_fin') }}"></div>
+        </div>
+        @error('hora_fin')<p class="error -mt-2">{{ $message }}</p>@enderror
         <div>
             <label class="label">Motivo</label>
             <input class="input" name="motivo" value="{{ old('motivo') }}" placeholder="Ej.: Viaje">

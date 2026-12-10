@@ -15,6 +15,11 @@ class PerfilMusicoCompleto
             return redirect()->route('musico.perfil.edit')
                 ->with('error', 'Completa tu perfil de músico para continuar.');
         }
+        // El dueño de un local primero registra su local.
+        if ($request->user()?->esLocal() && ! $request->user()->local) {
+            return redirect()->route('local.perfil.edit')
+                ->with('error', 'Registra los datos de tu local para continuar.');
+        }
 
         return $next($request);
     }

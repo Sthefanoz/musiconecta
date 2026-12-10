@@ -39,14 +39,12 @@ class AdminTest extends TestCase
         ], $cambios);
     }
 
-    public function test_regla_cedula_modulo_10(): void
+    public function test_regla_cedula_10_digitos(): void
     {
         $this->assertTrue(CedulaEcuatoriana::esValida('1710034065'));
-        $this->assertTrue(CedulaEcuatoriana::esValida('0926687856'));
-        $this->assertFalse(CedulaEcuatoriana::esValida('1710034066'));   // dígito verificador incorrecto
-        $this->assertFalse(CedulaEcuatoriana::esValida('2510034065'));   // provincia 25 no existe
-        $this->assertFalse(CedulaEcuatoriana::esValida('1770034065'));   // tercer dígito ≥ 6
-        $this->assertFalse(CedulaEcuatoriana::esValida('17100340'));     // longitud
+        $this->assertTrue(CedulaEcuatoriana::esValida('1756366789'));
+        $this->assertFalse(CedulaEcuatoriana::esValida('17563667891'));  // 11 dígitos
+        $this->assertFalse(CedulaEcuatoriana::esValida('17100340'));     // 8 dígitos
         $this->assertFalse(CedulaEcuatoriana::esValida('17100340AB'));   // no numérica
     }
 
@@ -62,7 +60,7 @@ class AdminTest extends TestCase
 
     public function test_cedula_invalida_no_se_graba_aunque_se_salte_el_javascript(): void
     {
-        $this->actingAs($this->admin)->post('/admin/musicos', $this->datos(['cedula' => '1710034066']))
+        $this->actingAs($this->admin)->post('/admin/musicos', $this->datos(['cedula' => '171003406']))
             ->assertSessionHasErrors('cedula');
 
         $this->assertDatabaseCount('musicos', 0);

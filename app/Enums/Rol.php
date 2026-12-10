@@ -7,6 +7,7 @@ enum Rol: string
     case Admin = 'admin';
     case Musico = 'musico';
     case Cliente = 'cliente';
+    case Local = 'local';
 
     public function label(): string
     {
@@ -14,6 +15,7 @@ enum Rol: string
             self::Admin => 'Administrador',
             self::Musico => 'Músico',
             self::Cliente => 'Cliente',
+            self::Local => 'Dueño de local',
         };
     }
 }

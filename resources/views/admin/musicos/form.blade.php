@@ -43,7 +43,7 @@
                 <label class="label" for="cedula">Cédula <span class="badge bg-red-100 text-red-700">dato sensible</span></label>
                 <input class="input font-mono" id="cedula" name="cedula" value="{{ old('cedula', $musico->cedula) }}" maxlength="12" placeholder="1712345678">
                 @error('cedula')<p class="error">{{ $message }}</p>@enderror
-                <p class="mt-1 text-xs text-slate-500">Se verifica en el servidor: 10 dígitos, código de provincia, tercer dígito y dígito verificador (módulo 10). No puede repetirse.</p>
+                <p class="mt-1 text-xs text-slate-500">Se verifica en el servidor: debe tener 10 dígitos numéricos. No puede repetirse.</p>
             </div>
             <div>
                 <label class="label" for="nombre_artistico">Nombre artístico</label>

@@ -26,6 +26,12 @@
             @auth
                 @if ($user->esCliente())
                     <a href="{{ route('cliente.contrataciones') }}" class="{{ $link('', 'cliente.*') }}">Mis contrataciones</a>
+                @elseif ($user->esLocal())
+                    @if ($user->local)
+                        <a href="{{ route('local.panel') }}" class="{{ $link('', 'local.panel') }}">Mi local</a>
+                        <a href="{{ route('cliente.contrataciones') }}" class="{{ $link('', 'cliente.*') }}">Músicos contratados</a>
+                    @endif
+                    <a href="{{ route('local.perfil.edit') }}" class="{{ $link('', 'local.perfil.*') }}">Datos del local</a>
                 @elseif ($user->esMusico() && $user->musico)
                     <a href="{{ route('musico.solicitudes.index') }}" class="{{ $link('', 'musico.solicitudes.*') }}">Solicitudes</a>
                     <a href="{{ route('musico.agenda.index') }}" class="{{ $link('', 'musico.agenda.*') }}">Agenda</a>
@@ -51,6 +57,13 @@
                     <a href="{{ route('admin.ciudades.index') }}" class="{{ $link('', 'admin.ciudades.*') }}">Ciudades</a>
                     <a href="{{ route('admin.catalogos.index', 'generos') }}" class="{{ $link('', 'admin.catalogos.*') }}">Catálogos</a>
                 @endif
+                @php $sinLeer = $user->unreadNotifications()->count(); @endphp
+                <a href="{{ route('notificaciones.index') }}" class="relative text-slate-300 hover:text-white" title="Notificaciones" aria-label="Notificaciones">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="size-5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0a3 3 0 1 1-6 0m6 0H9"/></svg>
+                    @if ($sinLeer)
+                        <span class="absolute -right-2 -top-2 flex min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{{ $sinLeer > 9 ? '9+' : $sinLeer }}</span>
+                    @endif
+                </a>
                 <span class="text-slate-400">{{ $user->name }}</span>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

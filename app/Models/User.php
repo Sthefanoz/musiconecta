@@ -31,6 +31,12 @@ class User extends Authenticatable
         return $this->hasOne(Musico::class);
     }
 
+    /** Local del que es dueño (rol "local"). */
+    public function local(): HasOne
+    {
+        return $this->hasOne(Local::class);
+    }
+
     /** Contrataciones solicitadas por el usuario como cliente. */
     public function contrataciones(): HasMany
     {
@@ -62,5 +68,10 @@ class User extends Authenticatable
     public function esCliente(): bool
     {
         return $this->rol === Rol::Cliente;
+    }
+
+    public function esLocal(): bool
+    {
+        return $this->rol === Rol::Local;
     }
 }

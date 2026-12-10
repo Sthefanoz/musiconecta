@@ -216,4 +216,29 @@ class ContratacionTest extends TestCase
             $this->addToAssertionCount(1);
         }
     }
+
+    public function test_bloqueo_de_agenda_por_rango_de_dias(): void
+    {
+        $m = $this->musico('Viajero');
+
+        // Días completos del 10 al 12 de noviembre.
+        $this->actingAs($m->user)->post('/musico/agenda', [
+            'fecha_inicio' => '2026-11-10', 'fecha_fin' => '2026-11-12', 'todo_el_dia' => '1', 'motivo' => 'Viaje',
+        ])->assertSessionHasNoErrors();
+        $b = $m->bloqueos()->first();
+        $this->assertSame('2026-11-10 00:00', $b->inicio->format('Y-m-d H:i'));
+        $this->assertSame('2026-11-12 23:59', $b->fin->format('Y-m-d H:i'));
+
+        // Con horas: desde el 20 a las 18:00 hasta el 21 a las 02:00.
+        $this->actingAs($m->user)->post('/musico/agenda', [
+            'fecha_inicio' => '2026-11-20', 'fecha_fin' => '2026-11-21', 'hora_inicio' => '18:00', 'hora_fin' => '02:00',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(2, $m->bloqueos()->count());
+
+        // "Hasta" anterior a "desde": se rechaza en el servidor y no se graba.
+        $this->actingAs($m->user)->post('/musico/agenda', [
+            'fecha_inicio' => '2026-11-15', 'fecha_fin' => '2026-11-14', 'todo_el_dia' => '1',
+        ])->assertSessionHasErrors('fecha_fin');
+        $this->assertSame(2, $m->bloqueos()->count());
+    }
 }

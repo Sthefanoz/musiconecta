@@ -45,7 +45,7 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'telefono' => ['nullable', 'string', 'max:20'],
-            'rol' => ['required', Rule::in([Rol::Cliente->value, Rol::Musico->value])],
+            'rol' => ['required', Rule::in([Rol::Cliente->value, Rol::Musico->value, Rol::Local->value])],
             'password' => ['required', 'confirmed', Password::min(8)],
         ]);
 
@@ -53,9 +53,11 @@ class AuthController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return $user->esMusico()
-            ? redirect()->route('musico.perfil.edit')->with('ok', '¡Bienvenido! Completa tu perfil de músico.')
-            : redirect()->route('home')->with('ok', '¡Bienvenido a MusiConecta!');
+        return match (true) {
+            $user->esMusico() => redirect()->route('musico.perfil.edit')->with('ok', '¡Bienvenido! Completa tu perfil de músico.'),
+            $user->esLocal() => redirect()->route('local.perfil.edit')->with('ok', '¡Bienvenido! Registra los datos de tu local.'),
+            default => redirect()->route('home')->with('ok', '¡Bienvenido a MusiConecta!'),
+        };
     }
 
     public function logout(Request $request): RedirectResponse
@@ -72,6 +74,7 @@ class AuthController extends Controller
         return match ($user->rol) {
             Rol::Admin => route('admin.dashboard'),
             Rol::Musico => route('musico.panel'),
+            Rol::Local => route('local.panel'),
             default => route('home'),
         };
     }

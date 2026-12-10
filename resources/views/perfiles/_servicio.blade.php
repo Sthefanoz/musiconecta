@@ -11,6 +11,8 @@
     @else
         @if (auth()->user()->esCliente())
             <a href="{{ route('contrataciones.create', $s) }}" class="btn btn-primary btn-sm">Contratar</a>
+        @elseif (auth()->user()->esLocal())
+            <a href="{{ route('contrataciones.create', $s) }}" class="btn btn-primary btn-sm">Contratar para mi local</a>
         @endif
     @endguest
 </div>

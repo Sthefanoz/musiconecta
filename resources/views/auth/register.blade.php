@@ -5,12 +5,12 @@
 <div class="mx-auto max-w-md">
     <div class="card">
         <h1 class="text-2xl font-bold">Crear cuenta</h1>
-        <p class="subtitulo">Regístrate como cliente para contratar, o como músico para ofrecer tus servicios.</p>
+        <p class="subtitulo">Regístrate como cliente para contratar, como músico para ofrecer tus servicios o como dueño de un local para recibir propuestas de músicos.</p>
 
         <form method="POST" action="{{ route('register') }}" class="mt-6 space-y-4">
             @csrf
-            <div class="grid grid-cols-2 gap-3">
-                @foreach (['cliente' => 'Soy cliente', 'musico' => 'Soy músico'] as $valor => $texto)
+            <div class="grid grid-cols-3 gap-3">
+                @foreach (['cliente' => 'Soy cliente', 'musico' => 'Soy músico', 'local' => 'Tengo un local'] as $valor => $texto)
                     <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 p-3 text-sm has-checked:border-marca-600 has-checked:bg-marca-50">
                         <input type="radio" name="rol" value="{{ $valor }}" @checked(old('rol', $rol) === $valor)> {{ $texto }}
                     </label>

@@ -4,7 +4,9 @@ use App\Http\Controllers\Admin;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BusquedaController;
 use App\Http\Controllers\ContratacionController;
+use App\Http\Controllers\Local;
 use App\Http\Controllers\Musico;
+use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\PerfilPublicoController;
 use App\Http\Controllers\UbicacionController;
 use Illuminate\Support\Facades\Route;
@@ -24,12 +26,19 @@ Route::middleware('guest')->group(function () {
 });
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
+/* Notificaciones (cualquier usuario autenticado) */
+Route::middleware('auth')->prefix('notificaciones')->name('notificaciones.')->group(function () {
+    Route::get('/', [NotificacionController::class, 'index'])->name('index');
+    Route::get('/{id}', [NotificacionController::class, 'abrir'])->name('abrir');
+    Route::post('/leer-todas', [NotificacionController::class, 'leerTodas'])->name('leer-todas');
+});
+
 /* ---------- Usuarios autenticados ---------- */
 Route::middleware(['auth', 'perfil'])->group(function () {
     Route::get('/contrataciones/{contratacion}', [ContratacionController::class, 'show'])->name('contrataciones.show');
 
-    /* Cliente */
-    Route::middleware('rol:cliente')->group(function () {
+    /* Cliente (y el dueño de un local, que contrata músicos para su local) */
+    Route::middleware('rol:cliente,local')->group(function () {
         Route::get('/servicios/{servicio}/contratar', [ContratacionController::class, 'create'])->name('contrataciones.create');
         Route::get('/servicios/{servicio}/disponibilidad', [ContratacionController::class, 'disponibilidad'])->name('contrataciones.disponibilidad');
         Route::post('/servicios/{servicio}/contratar', [ContratacionController::class, 'store'])->name('contrataciones.store');
@@ -81,6 +90,22 @@ Route::middleware(['auth', 'rol:musico'])->prefix('musico')->name('musico.')->gr
         Route::post('/solicitudes/{contratacion}/aceptar', [Musico\SolicitudController::class, 'aceptar'])->name('solicitudes.aceptar');
         Route::post('/solicitudes/{contratacion}/rechazar', [Musico\SolicitudController::class, 'rechazar'])->name('solicitudes.rechazar');
         Route::post('/solicitudes/{contratacion}/realizada', [Musico\SolicitudController::class, 'realizada'])->name('solicitudes.realizada');
+
+        Route::get('/locales/{local}/proponer', [Musico\PropuestaController::class, 'create'])->name('propuestas.create');
+        Route::post('/locales/{local}/proponer', [Musico\PropuestaController::class, 'store'])->name('propuestas.store');
+        Route::post('/propuestas/{propuesta}/cancelar', [Musico\PropuestaController::class, 'cancelar'])->name('propuestas.cancelar');
+    });
+});
+
+/* Dueño de local */
+Route::middleware(['auth', 'rol:local'])->prefix('local')->name('local.')->group(function () {
+    Route::get('/perfil', [Local\PerfilController::class, 'edit'])->name('perfil.edit');
+    Route::put('/perfil', [Local\PerfilController::class, 'update'])->name('perfil.update');
+
+    Route::middleware('perfil')->group(function () {
+        Route::get('/', [Local\PanelController::class, 'index'])->name('panel');
+        Route::post('/propuestas/{propuesta}/aceptar', [Local\PanelController::class, 'aceptar'])->name('propuestas.aceptar');
+        Route::post('/propuestas/{propuesta}/rechazar', [Local\PanelController::class, 'rechazar'])->name('propuestas.rechazar');
     });
 });
 

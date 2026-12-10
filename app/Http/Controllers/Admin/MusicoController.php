@@ -121,7 +121,7 @@ class MusicoController extends Controller
 
     /**
      * Validación en BACK-END antes de grabar en la base de datos.
-     * La cédula (dato sensible) se valida con el algoritmo módulo 10 y debe ser única.
+     * La cédula (dato sensible) debe tener 10 dígitos y ser única.
      */
     private function validar(Request $request, ?Musico $musico = null): array
     {

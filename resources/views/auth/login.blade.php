@@ -30,6 +30,7 @@
         <ul class="mt-1 space-y-0.5">
             <li>Músico: <code>andres@musiconecta.test</code></li>
             <li>Cliente: <code>maria@musiconecta.test</code></li>
+            <li>Dueño de local: <code>local@musiconecta.test</code></li>
             <li>Administrador: <code>admin@musiconecta.test</code></li>
         </ul>
     </div>

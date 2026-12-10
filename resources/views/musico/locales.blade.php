@@ -116,6 +116,7 @@
                                 <p class="text-slate-600">{{ $rec['dueno_telefono'] }} · <a class="text-marca-600 hover:underline" href="mailto:{{ $rec['dueno_email'] }}">{{ $rec['dueno_email'] }}</a></p>
                             </div>
                         @endif
+                        <a href="{{ route('musico.propuestas.create', $rec['id']) }}" class="btn btn-primary btn-sm mt-2">Proponer tocar aquí</a>
                     </div>
                 @endforeach
             </div>
@@ -156,6 +157,7 @@
                                     <span class="font-medium">{{ $l['dueno_nombre'] }}</span>
                                     <span class="block text-xs text-slate-500">{{ $l['dueno_telefono'] }}</span>
                                     <a class="block text-xs text-marca-600 hover:underline" href="mailto:{{ $l['dueno_email'] }}">{{ $l['dueno_email'] }}</a>
+                                    <a href="{{ route('musico.propuestas.create', $l['id']) }}" class="btn btn-primary btn-sm mt-2">Proponer tocar aquí</a>
                                 @else — @endif
                             </td>
                         @else
@@ -293,6 +295,7 @@
                         @if ($l['dueno_nombre'])
                             {{ $l['dueno_nombre'] }}
                             <span class="block text-xs text-slate-500">{{ $l['dueno_telefono'] }} · <a class="text-marca-600 hover:underline" href="mailto:{{ $l['dueno_email'] }}">{{ $l['dueno_email'] }}</a></span>
+                            <a href="{{ route('musico.propuestas.create', $l['id']) }}" class="btn btn-primary btn-sm mt-1">Proponer tocar aquí</a>
                         @else <span class="text-slate-400">—</span> @endif
                     </td>
                 </tr>

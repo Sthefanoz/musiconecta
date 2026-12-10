@@ -69,6 +69,12 @@ class Musico extends Model
         return $this->belongsToMany(Cancion::class, 'repertorio', 'musico_id', 'cancion_id');
     }
 
+    /** Propuestas que envió a locales para tocar. */
+    public function propuestas(): HasMany
+    {
+        return $this->hasMany(PropuestaLocal::class);
+    }
+
     public function bloqueos(): HasMany
     {
         return $this->hasMany(BloqueoAgenda::class);

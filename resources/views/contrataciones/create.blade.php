@@ -47,6 +47,12 @@
             </div>
         </div>
 
+        @if ($localPropio)
+            <div class="mt-4 rounded-lg bg-marca-50 px-4 py-3 text-sm">
+                <p class="font-semibold">Evento en tu local: {{ $localPropio->nombre }}</p>
+                <p class="text-slate-600">{{ $localPropio->direccion }} · {{ $localPropio->ciudad->nombre }} · aforo {{ $localPropio->capacidad }} personas</p>
+            </div>
+        @else
         <div class="mt-4">
             @include('partials.ubicacion', ['ciudadId' => $ciudadDefecto])
         </div>
@@ -67,6 +73,8 @@
             <label class="label" for="direccion">Dirección</label>
             <input class="input" name="direccion" id="direccion" value="{{ old('direccion') }}" placeholder="Ej.: Hacienda La Carriona, Sangolquí" required>
         </div>
+
+        @endif
 
         <div class="mt-6">
             <p class="label">Canciones que deseas ({{ $servicio->esDeBanda() ? 'repertorio de la banda' : 'repertorio del músico' }})</p>

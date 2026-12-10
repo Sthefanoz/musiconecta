@@ -18,9 +18,11 @@ _(plan gratuito de Render: si el servicio estaba dormido, la primera carga tarda
 4. [Validación en back-end de un dato sensible: la cédula](#validación-en-back-end-de-un-dato-sensible-la-cédula)
 5. [Dropdown dependiente Provincia → Ciudad](#dropdown-dependiente-provincia--ciudad)
 6. [El Core: comparativas](#el-core-comparativas)
-7. [Arquitectura MVC](#arquitectura-mvc)
-8. [Modelo de datos](#modelo-de-datos)
-9. [Pruebas](#pruebas)
+7. [Apartado del local: propuestas y contrataciones](#apartado-del-local-propuestas-y-contrataciones)
+8. [Notificaciones](#notificaciones)
+9. [Arquitectura MVC](#arquitectura-mvc)
+10. [Modelo de datos](#modelo-de-datos)
+11. [Pruebas](#pruebas)
 ---
 
 ## Cuentas de prueba
@@ -32,6 +34,9 @@ Contraseña de todas: `password`
 | Administrador | `admin@musiconecta.test` | Músicos, canciones, ciudades, catálogos, comisión por mes |
 | Músico | `andres@musiconecta.test` | **Mi panel** (Core), solicitudes, agenda, bandas, repertorio |
 | Cliente | `maria@musiconecta.test` | Buscar músicos, solicitar, pagar anticipo/saldo, reseñar |
+| Dueño de local | `local@musiconecta.test` | **Mi local** (Peña El Chagra): aceptar o rechazar propuestas de músicos, contratar músicos para su local |
+
+Cada local de la demo tiene además su propia cuenta de dueño: el correo que aparece como contacto (por ejemplo `pena.el.barranco@locales.test`), con la misma contraseña.
 
 El seeder genera 14 meses de historial (≈2.500 contrataciones, 32 músicos, 2 bandas) con fechas relativas al día en que se ejecuta.
 
@@ -71,10 +76,7 @@ Todas las rutas están protegidas por el middleware `rol:admin` (`app/Http/Middl
 La **cédula** del músico es el dato sensible del Core: identifica a la persona que recibe su parte del pago en cada contratación (`repartos`). Se valida **en el servidor, antes de grabar**, aunque el navegador no ejecute JavaScript (el formulario usa `novalidate`):
 
 - Regla propia `app/Rules/CedulaEcuatoriana.php`:
-  - exactamente 10 dígitos;
-  - código de provincia 01–24 (o 30);
-  - tercer dígito menor que 6 (persona natural);
-  - **dígito verificador** con el algoritmo **módulo 10** (coeficientes 2,1,2,1,…; si el producto es > 9 se resta 9).
+  - exactamente **10 dígitos numéricos** (ni letras ni más o menos dígitos).
 - Debe ser **única** (`Rule::unique('musicos','cedula')`) y la columna tiene índice `UNIQUE` en la base.
 - Se normaliza (sin espacios ni guiones) antes de validar.
 - Se aplica en `Admin\MusicoController` y en el perfil del propio músico (`Musico\PerfilController`).
@@ -125,6 +127,34 @@ Cada comparativa termina con una **conclusión en lenguaje natural**.
 
 **Comparar locales** (`/musico/locales`, `app/Services/ReporteLocalesService.php`): página aparte con el **% de match** del músico con cada local: su perfil sale de sus **últimas 20 tocadas** (P = % de cada género); afinidad = Σ min(P_g, Q_g) con la mezcla de géneros del local (Q); éxito = ocupación del local con esos géneros (asistentes ÷ aforo); **match = 70 % · afinidad + 30 % · éxito**. Recomienda los locales con match ≥ 50 % donde aún no ha tocado, con aforo y **contacto del dueño**. Además el músico elige el **género a comparar** (por defecto el suyo; para ese género se muestran contrataciones, presencia, ocupación y pago en cada local), una ciudad (Provincia → Ciudad), un rango de fechas y hasta 5 locales para verlos **lado a lado**: contrataciones, ocupación (asistentes ÷ capacidad), asistentes promedio, % de llenos, pago promedio por evento, género que más suena, presencia de su género y veces que tocó ahí. Incluye contrataciones y ocupación por mes, pago por local, mezcla de géneros, ranking de todos los locales de la ciudad y una conclusión (el más activo, el que más se llena, el que mejor paga y el mejor para su género). El flujo de contratación (`ContratacionService`) y la disponibilidad (`AgendaService`) generan los datos que el Core analiza.
 
+## Apartado del local: propuestas y contrataciones
+
+El dueño de un local tiene su propio rol (`local`) y su panel en `/local`. Se registra en **Registrarse → Tengo un local** y da de alta su local: nombre, tipo, Provincia → Ciudad, dirección y aforo, validados en el servidor. Su nombre y correo de contacto salen de su cuenta.
+
+La relación funciona **en los dos sentidos**:
+
+| Quién inicia | Cómo | Qué pasa |
+|---|---|---|
+| **El músico** propone tocar en un local | En **Locales** (comparativa "Dónde tocar"), botón **Proponer tocar aquí** en cada local (si el local aún no tiene cuenta, se indica el contacto del dueño). Elige servicio (suyo o de una banda que lidera), tipo de evento, fecha, hora, horas y un mensaje. | El servidor verifica que el servicio sea suyo, que la fecha sea futura y que su agenda esté libre. La propuesta queda **pendiente** y el músico la sigue en **Solicitudes → Propuestas a locales** (puede retirarla). |
+| **El local** responde | En **Mi local**, botones **Aceptar / Rechazar**. | Al aceptar se crea la **contratación ya aceptada**: el local es el cliente y el lugar del evento, y se bloquea la agenda del músico. Luego el local paga el anticipo y sigue el flujo normal (saldo, realizada con asistencia, reparto). Al rechazar puede dejar un motivo. |
+| **El local** contrata a un músico | Desde la búsqueda o el perfil del músico, botón **Contratar para mi local**. | Es el flujo de contratación normal, pero el servidor **fija el local, la ciudad y la dirección** del dueño aunque el formulario envíe otros valores. |
+
+Las tocadas en el local entran al Core como cualquier contratación (`local_id`, asistencia y aforo), así que alimentan "Dónde tocar" y "Éxito de las tocadas". Código: `app/Services/PropuestaLocalService.php`, `app/Http/Controllers/Local/*`, `Musico\PropuestaController` y la tabla `propuestas_local`.
+
+## Notificaciones
+
+Cada usuario tiene una **campana** en la barra superior con el número de avisos sin leer y la página `/notificaciones`. Al abrir un aviso se marca como leído y lleva a la contratación o a la propuesta. Se guardan con las notificaciones de Laravel (canal `database`, tabla `notifications`; clase `app/Notifications/Aviso.php`). Quién recibe cada aviso lo decide `app/Services/Notificador.php`:
+
+| Evento | Recibe el aviso |
+|---|---|
+| Nueva solicitud de contratación | El músico (o todos los integrantes de la banda) |
+| Solicitud aceptada / rechazada | El cliente (o el local que contrató) |
+| Anticipo pagado, saldo pagado, contratación cancelada | Los músicos |
+| Contratación realizada | El cliente (para reseñar) y cada músico, con el monto de su reparto |
+| Nueva reseña | Los músicos |
+| Propuesta enviada / retirada | El dueño del local |
+| Propuesta aceptada / rechazada | El músico |
+
 ## Arquitectura MVC
 
 ```
@@ -132,10 +162,10 @@ app/
 ├── Models/            Modelo: Musico, Banda, Servicio, Contratacion, Reparto, Pago, Resena,
 │                      BloqueoAgenda, Cancion, Genero, Provincia, Ciudad, TipoServicio, TipoEvento
 ├── Enums/             Rol, EstadoContratacion (transiciones permitidas)
-├── Services/          Lógica del Core: ContratacionService, AgendaService, ReporteMusicoService
+├── Services/          Lógica del Core: ContratacionService, AgendaService, ReporteMusicoService, PropuestaLocalService
 ├── Rules/             CedulaEcuatoriana
 ├── Support/           Ubicacion (reglas Provincia → Ciudad)
-├── Http/Controllers/  Controlador: público, Musico/*, Admin/*
+├── Http/Controllers/  Controlador: público, Musico/*, Local/*, Admin/*
 ├── Http/Requests/     SolicitarContratacionRequest
 └── Http/Middleware/   VerificarRol, PerfilMusicoCompleto
 resources/views/       Vista: Blade + Tailwind (utilidades)
@@ -145,7 +175,11 @@ database/              Migraciones y seeders
 
 ## Modelo de datos
 
-`users` · `musicos` (con `cedula` única) · `musico_genero` · `bandas` · `banda_musico` (instrumento, porcentaje) · `canciones` · `repertorio` · `servicios` · `contrataciones` · `contratacion_cancion` · `repartos` · `pagos` · `resenas` · `bloqueos_agenda` · `solicitudes_perdidas` (demanda no atendida: servicio, cliente, fecha, monto y qué ocupaba la agenda) · `locales` (→ ciudad; las contrataciones tienen `local_id` opcional) · catálogos `generos`, `provincias`, `ciudades` (→ provincia), `tipos_servicio`, `tipos_evento`.
+![Diagrama entidad-relación](docs/diagrama-base-de-datos.png)
+
+_Diagrama completo (23 tablas, columnas, PK/FK y relaciones): [`docs/diagrama-base-de-datos.png`](docs/diagrama-base-de-datos.png) · versión vectorial [`.svg`](docs/diagrama-base-de-datos.svg)._
+
+`users` · `musicos` (con `cedula` única) · `musico_genero` · `bandas` · `banda_musico` (instrumento, porcentaje) · `canciones` · `repertorio` · `servicios` · `contrataciones` · `contratacion_cancion` · `repartos` · `pagos` · `resenas` · `bloqueos_agenda` · `solicitudes_perdidas` (demanda no atendida: servicio, cliente, fecha, monto y qué ocupaba la agenda) · `locales` (→ ciudad y → cuenta del dueño `user_id`; las contrataciones tienen `local_id` opcional) · `propuestas_local` (músico → local: servicio, fecha, hora, horas, mensaje, estado y la contratación creada al aceptar) · catálogos `generos`, `provincias`, `ciudades` (→ provincia), `tipos_servicio`, `tipos_evento`.
 
 Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); flujo solicitada → aceptada → confirmada → realizada; la solicitud solo se registra si todos los integrantes están disponibles; los porcentajes de una banda deben sumar 100 %; pagos simulados.
 
@@ -155,4 +189,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-42 pruebas / 315 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (módulo 10, duplicada, sin JS), Provincia → Ciudad, CRUD del admin y recorrido de todas las pantallas por rol.
+50 pruebas / 406 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (10 dígitos, duplicada, sin JS), Provincia → Ciudad, CRUD del admin, propuestas músico ↔ local (aceptar, rechazar, retirar, permisos y agenda), notificaciones de cada paso y recorrido de todas las pantallas por rol.

@@ -12,6 +12,7 @@ use App\Models\Servicio;
 use App\Models\TipoEvento;
 use App\Services\AgendaService;
 use App\Services\ContratacionService;
+use App\Services\Notificador;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ use Illuminate\View\View;
 
 class ContratacionController extends Controller
 {
-    public function __construct(private ContratacionService $contrataciones, private AgendaService $agenda)
+    public function __construct(private ContratacionService $contrataciones, private AgendaService $agenda, private Notificador $avisos)
     {
     }
 
@@ -42,7 +43,9 @@ class ContratacionController extends Controller
         $servicio->load(['tipo', 'musico.ciudad', 'banda.integrantes', 'banda.ciudad']);
 
         $musico = $servicio->esDeBanda() ? $servicio->banda->lider : $servicio->musico;
-        $ciudadDefecto = (int) old('ciudad_id', $servicio->esDeBanda() ? $servicio->banda->ciudad_id : $servicio->musico->ciudad_id);
+        $localPropio = request()->user()->esLocal() ? request()->user()->local?->load('ciudad') : null;
+        $ciudadDefecto = $localPropio?->ciudad_id
+            ?? (int) old('ciudad_id', $servicio->esDeBanda() ? $servicio->banda->ciudad_id : $servicio->musico->ciudad_id);
 
         return view('contrataciones.create', [
             'servicio' => $servicio,
@@ -50,6 +53,7 @@ class ContratacionController extends Controller
             'tiposEvento' => TipoEvento::orderBy('nombre')->get(),
             'ciudades' => Ciudad::orderBy('nombre')->get(),
             'ciudadDefecto' => $ciudadDefecto,
+            'localPropio' => $localPropio,
             'locales' => Local::where('ciudad_id', $ciudadDefecto)->where('activo', true)->orderBy('nombre')->get(),
             'calificacion' => $musico->calificacionPromedio(),
             'cantidadResenas' => $musico->cantidadResenas(),
@@ -110,6 +114,7 @@ class ContratacionController extends Controller
             $request->safe()->except('canciones'),
             $request->input('canciones', []),
         );
+        $this->avisos->solicitudNueva($contratacion);
 
         return redirect()->route('contrataciones.show', $contratacion)
             ->with('ok', 'Solicitud enviada. El músico tiene 48 horas para aceptar o rechazar.');
@@ -139,6 +144,7 @@ class ContratacionController extends Controller
         $this->soloDueno($request, $contratacion);
         $metodo = $this->metodo($request);
         $this->contrataciones->pagarAnticipo($contratacion, $metodo);
+        $this->avisos->anticipoPagado($contratacion);
 
         return back()->with('ok', 'Anticipo de '.dinero($contratacion->montoAnticipo()).' pagado. La contratación quedó confirmada.');
     }
@@ -148,6 +154,7 @@ class ContratacionController extends Controller
         $this->soloDueno($request, $contratacion);
         $metodo = $this->metodo($request);
         $this->contrataciones->pagarSaldo($contratacion, $metodo);
+        $this->avisos->saldoPagado($contratacion);
 
         return back()->with('ok', 'Saldo de '.dinero($contratacion->montoSaldo()).' pagado. ¡Gracias!');
     }
@@ -156,6 +163,7 @@ class ContratacionController extends Controller
     {
         $this->soloDueno($request, $contratacion);
         $this->contrataciones->cancelar($contratacion);
+        $this->avisos->cancelada($contratacion);
 
         return back()->with('ok', 'La contratación fue cancelada.');
     }
@@ -177,6 +185,7 @@ class ContratacionController extends Controller
         }
 
         $contratacion->resena()->create($datos);
+        $this->avisos->resena($contratacion, (int) $datos['puntuacion']);
 
         return back()->with('ok', '¡Gracias por tu reseña!');
     }

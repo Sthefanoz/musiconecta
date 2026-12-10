@@ -63,6 +63,21 @@ class PaginasTest extends TestCase
         $this->assertSame(Estado::Realizada, $ayer->fresh()->estado);
         $this->assertSame(1, $ayer->repartos()->count());
 
+        // Andrés puede proponer tocar en la Peña El Chagra (local con cuenta, recomendado para él).
+        $this->actingAs($andres)->get('/musico/locales')->assertSee('Proponer tocar aquí');
+        $chagra = \App\Models\Local::where('nombre', 'Peña El Chagra')->first();
+        $this->get("/musico/locales/{$chagra->id}/proponer")->assertOk();
+        $this->get('/musico/solicitudes?filtro=propuestas')->assertOk();
+
+        // Dueño de local: ve las propuestas de la demo (una pendiente) y puede contratar músicos.
+        $local = User::where('email', 'local@musiconecta.test')->first();
+        $this->actingAs($local);
+        $this->get('/local')->assertOk()->assertSee('Bolero de Barrio')->assertSee('Pendiente');
+        foreach (['/local/perfil', '/mis-contrataciones', "/servicios/{$servicio->id}/contratar"] as $url) {
+            $this->get($url)->assertOk();
+        }
+        $this->get('/musico/panel')->assertForbidden();
+
         // Admin
         $this->actingAs($admin);
         foreach (['/admin', '/admin/musicos', '/admin/musicos/crear', "/admin/musicos/{$musico->id}/editar", '/admin/canciones', '/admin/ciudades', '/admin/locales', '/admin/locales/crear',

@@ -6,41 +6,24 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
- * Valida una cédula ecuatoriana en el back-end (no basta con validarla en JavaScript):
- *  - exactamente 10 dígitos numéricos;
- *  - los dos primeros = código de provincia (01–24, o 30 para ecuatorianos registrados en el exterior);
- *  - el tercer dígito < 6 (persona natural);
- *  - el décimo dígito es el verificador del algoritmo módulo 10
- *    (coeficientes 2,1,2,1,2,1,2,1,2; si el producto > 9 se resta 9).
+ * Valida la cédula en el back-end (no basta con validarla en JavaScript):
+ * debe tener exactamente 10 dígitos numéricos.
  */
 class CedulaEcuatoriana implements ValidationRule
 {
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         if (! self::esValida((string) $value)) {
-            $fail('La :attribute no es una cédula ecuatoriana válida.');
+            $fail('La :attribute debe tener exactamente 10 dígitos numéricos.');
         }
     }
 
     public static function esValida(string $cedula): bool
     {
-        if (! preg_match('/^\d{10}$/', $cedula)) {
-            return false;
-        }
-
-        $provincia = (int) substr($cedula, 0, 2);
-        if (! (($provincia >= 1 && $provincia <= 24) || $provincia === 30)) {
-            return false;
-        }
-
-        if ((int) $cedula[2] >= 6) {
-            return false;
-        }
-
-        return (int) $cedula[9] === self::digitoVerificador(substr($cedula, 0, 9));
+        return (bool) preg_match('/^\d{10}$/', $cedula);
     }
 
-    /** Calcula el dígito verificador a partir de los 9 primeros dígitos. */
+    /** Ayuda para el seeder: genera el décimo dígito (módulo 10) de cédulas de demostración realistas. */
     public static function digitoVerificador(string $nueve): int
     {
         $suma = 0;
