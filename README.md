@@ -3,7 +3,7 @@
 Plataforma web para contratar músicos solistas y bandas, con un **panel de análisis comparativo** que le muestra a cada músico cuánto gana, con qué servicios, en qué forma de trabajo (solista o banda), con qué repertorio, en qué tipo de evento y cómo se ubica frente a los músicos de su género.
 
 > Proyecto de **ISWZ3101 – Ingeniería Web (UDLA)** · Sthefano Zambrano
-> Laravel 13 (MVC) · PHP 8.3 · SQLite · Blade · Tailwind CSS 4 · Chart.js
+> Laravel 13 (MVC) · PHP 8.3 · SQLite · Blade · Sass (SCSS) · Tailwind CSS 4 · Chart.js
 
 **Demo en línea:** https://musiconecta.onrender.com
 _(plan gratuito de Render: si el servicio estaba dormido, la primera carga tarda ~50 s)_
@@ -138,7 +138,8 @@ app/
 ├── Http/Controllers/  Controlador: público, Musico/*, Admin/*
 ├── Http/Requests/     SolicitarContratacionRequest
 └── Http/Middleware/   VerificarRol, PerfilMusicoCompleto
-resources/views/       Vista: Blade + Tailwind
+resources/views/       Vista: Blade + Tailwind (utilidades)
+resources/scss/        Estilos Sass: _variables (tokens), _mixins, _componentes (card, btn, tabla, input, tab...)
 database/              Migraciones y seeders
 ```
 

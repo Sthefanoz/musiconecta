@@ -1,0 +1,57 @@
+@use 'sass:map';
+
+// =============================================================
+//  Variables de diseño de MusiConecta (tokens)
+// =============================================================
+
+// --- Colores de marca --------------------------------------------------
+$marca: (
+    50:  #f3f1ff,
+    100: #e7e4ff,
+    500: #6a5ee6,
+    600: #5b4fd8,
+    700: #4b3fc4,
+);
+
+// --- Grises (slate) ----------------------------------------------------
+$gris: (
+    50:  #f8fafc,
+    100: #f1f5f9,
+    200: #e2e8f0,
+    300: #cbd5e1,
+    500: #64748b,
+    700: #334155,
+    800: #1e293b,
+    900: #0f172a,
+);
+
+$blanco: #ffffff;
+$rojo:   (600: #dc2626, 700: #b91c1c, 800: #991b1b);
+$verde:  (600: #16a34a, 700: #15803d);
+
+// --- Variantes de botón: nombre => (fondo, texto, fondo al pasar) ------
+$botones: (
+    primary: (map.get($marca, 600), $blanco, map.get($marca, 700)),
+    danger:  (map.get($rojo, 700), $blanco, map.get($rojo, 800)),
+    success: (map.get($verde, 600), $blanco, map.get($verde, 700)),
+    light:   (map.get($gris, 100), map.get($gris, 700), map.get($gris, 200)),
+);
+
+// --- Tipografía --------------------------------------------------------
+// tamaño => (font-size, line-height)
+$texto: (
+    xs:  (0.75rem, 1rem),
+    sm:  (0.875rem, 1.25rem),
+    '3xl': (1.875rem, 2.25rem),
+);
+$peso-medio:     500;
+$peso-seminegro: 600;
+$peso-negrita:   700;
+
+// --- Espaciado, bordes y sombras ---------------------------------------
+$espacio: 0.25rem;               // 1 unidad = 4 px
+$radio-sm:  0.5rem;
+$radio-lg:  1rem;
+$radio-pill: 9999px;
+$sombra-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+$transicion: 150ms cubic-bezier(0.4, 0, 0.2, 1);

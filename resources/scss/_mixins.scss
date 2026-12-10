@@ -1,0 +1,49 @@
+@use 'sass:list';
+@use 'sass:map';
+@use 'variables' as *;
+
+// =============================================================
+//  Funciones y mixins reutilizables
+// =============================================================
+
+/// Color de una paleta: color(marca, 600)
+@function color($paleta, $tono) {
+    $paletas: (marca: $marca, gris: $gris, rojo: $rojo, verde: $verde);
+    @return map.get(map.get($paletas, $paleta), $tono);
+}
+
+/// Espaciado en múltiplos de 4 px: esp(3) = 0.75rem
+@function esp($n) {
+    @return $espacio * $n;
+}
+
+/// Tamaño de texto con su interlineado: @include texto(sm)
+@mixin texto($tam) {
+    $par: map.get($texto, $tam);
+    font-size: list.nth($par, 1);
+    line-height: list.nth($par, 2);
+}
+
+/// Relleno vertical y horizontal en unidades de 4 px
+@mixin relleno($y, $x) {
+    padding: esp($y) esp($x);
+}
+
+/// Colores de un botón con su estado :hover
+@mixin variante-boton($fondo, $texto-color, $hover) {
+    background-color: $fondo;
+    color: $texto-color;
+
+    &:hover:not(:disabled) {
+        background-color: $hover;
+    }
+}
+
+/// Anillo de foco accesible
+@mixin anillo-foco($borde, $anillo) {
+    &:focus {
+        border-color: $borde;
+        box-shadow: 0 0 0 2px $anillo;
+        outline: none;
+    }
+}

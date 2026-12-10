@@ -1,0 +1,152 @@
+@use 'sass:list';
+@use 'sass:map';
+@use 'variables' as *;
+@use 'mixins' as *;
+
+// =============================================================
+//  Componentes de la interfaz
+//  Van en @layer components para que las utilidades de Tailwind
+//  (p. ej. "badge bg-green-100") puedan sobrescribirlos.
+// =============================================================
+
+@layer components {
+    // --- Tarjeta --------------------------------------------------------
+    .card {
+        border: 1px solid color(gris, 200);
+        border-radius: $radio-lg;
+        background-color: $blanco;
+        padding: esp(6);
+        box-shadow: $sombra-sm;
+    }
+
+    // --- Botones (generados con un bucle sobre el mapa $botones) --------
+    .btn {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        gap: esp(1);
+        white-space: nowrap;
+        border-radius: $radio-sm;
+        @include relleno(2, 4);
+        @include texto(sm);
+        font-weight: $peso-medio;
+        transition: color $transicion, background-color $transicion, border-color $transicion,
+            box-shadow $transicion, opacity $transicion;
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+    }
+
+    @each $nombre, $colores in $botones {
+        .btn-#{$nombre} {
+            @include variante-boton(list.nth($colores, 1), list.nth($colores, 2), list.nth($colores, 3));
+        }
+    }
+
+    .btn-sm {
+        @include relleno(1.5, 3);
+        @include texto(xs);
+    }
+
+    // --- Formularios ----------------------------------------------------
+    .label {
+        display: block;
+        margin-bottom: esp(1);
+        @include texto(sm);
+        font-weight: $peso-seminegro;
+        color: color(gris, 800);
+    }
+
+    .input {
+        width: 100%;
+        border: 1px solid color(gris, 300);
+        border-radius: $radio-sm;
+        background-color: $blanco;
+        @include relleno(2, 3);
+        @include texto(sm);
+        color: color(gris, 900);
+        @include anillo-foco(color(marca, 500), color(marca, 100));
+    }
+
+    .error {
+        margin-top: esp(1);
+        @include texto(xs);
+        color: color(rojo, 600);
+    }
+
+    // --- Etiquetas ------------------------------------------------------
+    .badge {
+        display: inline-block;
+        border-radius: $radio-pill;
+        padding: esp(0.5) esp(2.5);
+        @include texto(xs);
+        font-weight: $peso-seminegro;
+    }
+
+    // --- Conclusión de cada comparativa ---------------------------------
+    .conclusion {
+        margin-top: esp(5);
+        border-left: 4px solid color(marca, 600);
+        border-radius: $radio-sm;
+        background-color: color(marca, 50);
+        @include relleno(3, 5);
+        font-size: list.nth(map.get($texto, sm), 1);
+        line-height: 1.625;
+        color: color(gris, 800);
+    }
+
+    // --- Tablas (selectores anidados) -----------------------------------
+    .tabla {
+        width: 100%;
+        text-align: left;
+        @include texto(sm);
+
+        thead th {
+            border-bottom: 1px solid color(gris, 200);
+            @include relleno(3, 3);
+            @include texto(xs);
+            font-weight: $peso-seminegro;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: color(gris, 500);
+        }
+
+        tbody td {
+            border-bottom: 1px solid color(gris, 100);
+            @include relleno(3, 3);
+            vertical-align: middle;
+        }
+    }
+
+    // --- Títulos --------------------------------------------------------
+    .titulo {
+        @include texto('3xl');
+        font-weight: $peso-negrita;
+        color: color(gris, 900);
+    }
+
+    .subtitulo {
+        margin-top: esp(1);
+        color: color(gris, 500);
+    }
+
+    // --- Pestañas -------------------------------------------------------
+    .tab {
+        border-bottom: 2px solid transparent;
+        padding-bottom: esp(2);
+        color: color(gris, 500);
+
+        &:hover {
+            color: color(gris, 800);
+        }
+
+        &-activa {
+            border-color: color(marca, 600);
+            font-weight: $peso-medio;
+            color: color(marca, 600);
+        }
+    }
+}
