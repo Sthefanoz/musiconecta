@@ -5,7 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Demanda no atendida: un cliente quiso contratar pero la agenda estaba ocupada. */
+/**
+ * Demanda no atendida: un cliente quiso contratar pero la agenda estaba ocupada.
+ *
+ * @property \Illuminate\Support\Carbon $fecha_evento
+ */
 class SolicitudPerdida extends Model
 {
     protected $table = 'solicitudes_perdidas';

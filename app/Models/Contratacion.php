@@ -11,6 +11,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
+/**
+ * @property \Illuminate\Support\Carbon $fecha_evento
+ * @property \Illuminate\Support\Carbon|null $respondida_en
+ */
 class Contratacion extends Model
 {
     protected $table = 'contrataciones';

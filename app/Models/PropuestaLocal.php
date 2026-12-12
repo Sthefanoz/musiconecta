@@ -6,7 +6,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
-/** Propuesta de un músico para tocar en un local. */
+/**
+ * Propuesta de un músico para tocar en un local.
+ *
+ * @property \Illuminate\Support\Carbon $fecha_evento
+ * @property \Illuminate\Support\Carbon|null $respondida_en
+ */
 class PropuestaLocal extends Model
 {
     public const PENDIENTE = 'pendiente';

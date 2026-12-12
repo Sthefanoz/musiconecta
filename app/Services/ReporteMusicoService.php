@@ -465,7 +465,7 @@ class ReporteMusicoService
             'locales' => $mezclaLocales->pluck('local')->all(),
             'series' => $topGeneros->concat(['Otros'])->unique()->map(fn ($gen) => [
                 'genero' => $gen,
-                'valores' => $mezclaLocales->map(function ($l) use ($gen, $topGeneros) {
+                'valores' => $mezclaLocales->map(function (array $l) use ($gen, $topGeneros) {
                     $n = $gen === 'Otros'
                         ? $l['mezcla']->reject(fn ($v, $k) => $topGeneros->contains($k))->sum()
                         : ($l['mezcla'][$gen] ?? 0);
@@ -641,6 +641,7 @@ class ReporteMusicoService
     public function precioMercado(): array
     {
         $bandaIds = $this->musico->bandaIds();
+        /** @var Collection<int, Servicio> $mios */
         $mios = Servicio::with(['tipo', 'banda', 'musico'])->where('activo', true)
             ->where(fn ($q) => $q->where('musico_id', $this->musico->id)->when($bandaIds, fn ($w) => $w->orWhereIn('banda_id', $bandaIds)))
             ->orderBy('nombre')->get();
@@ -1021,6 +1022,7 @@ class ReporteMusicoService
         $promedioMensual = $historial->sum(fn ($m) => (float) $m->ingreso) / 12;
         $porTocada = $historial->sum('n') ? $historial->sum(fn ($m) => (float) $m->ingreso) / $historial->sum('n') : 0;
 
+        /** @var Collection<int, Contratacion> $futuras */
         $futuras = Contratacion::query()->deMusico($this->musico)
             ->with(['repartos', 'servicio.banda.integrantes', 'servicio.musico'])
             ->whereIn('estado', [EstadoContratacion::Aceptada->value, EstadoContratacion::Confirmada->value, EstadoContratacion::Solicitada->value])
@@ -1080,6 +1082,7 @@ class ReporteMusicoService
         $miPorcentaje = $servicios->map(fn (Servicio $s) => (float) ($s->participantes()->get($this->musico->id) ?? 0));
         $comision = (float) config('musiconecta.comision');
 
+        /** @var Collection<int, SolicitudPerdida> $perdidas */
         $perdidas = SolicitudPerdida::with(['ocupadoPor.repartos', 'ocupadoPor.servicio.banda.integrantes', 'ocupadoPor.servicio.musico'])
             ->whereIn('servicio_id', $servicios->keys())
             ->where('fecha_evento', '>=', $this->desde->toDateString())
@@ -1289,7 +1292,7 @@ class ReporteMusicoService
 
         // Sus propias formaciones (su parte real por hora) frente al promedio del mercado del mismo tamaño.
         $mias = $filas->whereNotNull('mi_parte')->groupBy(fn ($f) => $f->banda_id ? 'b'.$f->banda_id : 'solista')
-            ->map(function ($g) use ($porFormacion) {
+            ->map(function (Collection $g) use ($porFormacion) {
                 $f0 = $g->first();
                 $mercado = $porFormacion->firstWhere('formacion', $f0->formacion);
                 $suHora = $g->avg(fn ($f) => (float) $f->mi_parte / $f->horas);
@@ -1383,6 +1386,9 @@ class ReporteMusicoService
      * Match entre el perfil del músico y un local, a partir de las tocadas del local (cada una con ->genero y ->ocupacion):
      *   afinidad = Σ_g min(P_g, Q_g) × 100, éxito = ocupación del local con esos géneros (50 % sin datos),
      *   match = 70 % · afinidad + 30 % · éxito.
+     *
+     * @param  Collection<string, float>  $perfil
+     * @param  Collection<int, object>  $tocadasLocal
      */
     public static function calcularMatch(Collection $perfil, Collection $tocadasLocal): array
     {
