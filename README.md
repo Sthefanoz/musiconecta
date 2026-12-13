@@ -146,6 +146,12 @@ Las tocadas en el local entran al Core como cualquier contratación (`local_id`,
 
 Cada músico registra en **Mi perfil ▸ Instrumentos** (`/musico/instrumentos`) los instrumentos que toca, su nivel (básico, intermedio o avanzado) y los años que lleva tocándolos; se muestran en su **perfil público**. El servidor valida el nombre (normalizado, único **por músico**), que el nivel sea uno de los permitidos y los años entre 0 y 80; solo el dueño puede eliminar un instrumento (403 para los demás). Código: migración `create_instrumentos_table`, modelo `Instrumento` (relación `Musico::instrumentos()`), `Musico\InstrumentoController` y la vista `musico/instrumentos.blade.php`.
 
+## Búsqueda, filtros y exportación a Excel y PDF
+
+- **Administrador → Contrataciones** (`/admin/contrataciones`): todas las contrataciones con **búsqueda** (cliente, correo, músico, banda o servicio), **filtros** por estado, Provincia → Ciudad (el mismo dropdown dependiente) y rango de fechas, **orden** (fecha o monto) y **paginación** de 20 en 20 que conserva los filtros. Muestra los totales del conjunto filtrado (cantidad, monto, comisión, neto y conteo por estado). Los filtros se validan en el servidor (la ciudad debe pertenecer a la provincia, el estado debe existir, "hasta" ≥ "desde"). Botones **⬇ Excel (CSV)** y **⬇ PDF** que exportan exactamente lo filtrado.
+- **Músico → Mi panel**: **⬇ Mis ingresos (Excel)** (una fila por contratación realizada del rango con lo que recibió) y **⬇ Reporte PDF** (indicadores, ingresos por mes, servicio, tipo de evento y día de la semana, y la conclusión de las 16 comparativas).
+- El CSV va en UTF-8 con BOM y separado por `;` con coma decimal, para que Excel en español lo abra directo con tildes (`app/Support/Csv.php`). El PDF se genera con `barryvdh/laravel-dompdf` desde vistas Blade (`resources/views/pdf/`); el del admin incluye hasta 300 filas (los totales sí cubren todo) y para el listado completo está el Excel.
+
 ## Notificaciones
 
 Cada usuario tiene una **campana** en la barra superior con el número de avisos sin leer y la página `/notificaciones`. Al abrir un aviso se marca como leído y lleva a la contratación o a la propuesta. Se guardan con las notificaciones de Laravel (canal `database`, tabla `notifications`; clase `app/Notifications/Aviso.php`). Quién recibe cada aviso lo decide `app/Services/Notificador.php`:
@@ -194,4 +200,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-55 pruebas / 450 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (10 dígitos, duplicada, sin JS), Provincia → Ciudad, CRUD del admin, propuestas músico ↔ local (aceptar, rechazar, retirar, permisos y agenda), notificaciones de cada paso, módulo de instrumentos (validación, duplicados, permisos), ingresos por día de la semana y recorrido de todas las pantallas por rol.
+62 pruebas / 517 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (10 dígitos, duplicada, sin JS), Provincia → Ciudad, CRUD del admin, propuestas músico ↔ local (aceptar, rechazar, retirar, permisos y agenda), notificaciones de cada paso, módulo de instrumentos (validación, duplicados, permisos), ingresos por día de la semana, filtros/paginación del listado de contrataciones, exportación CSV y PDF (contenido, filtros y permisos) y recorrido de todas las pantallas por rol.

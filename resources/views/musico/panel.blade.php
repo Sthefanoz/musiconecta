@@ -103,6 +103,10 @@
     <div><label class="label">Hasta</label><input class="input" type="date" name="hasta" value="{{ $hasta->toDateString() }}"></div>
     <button class="btn btn-primary">Aplicar</button>
     <a href="{{ route('musico.panel') }}" class="btn btn-light">Últimos 12 meses</a>
+    <div class="ml-auto flex gap-2">
+        <a href="{{ route('musico.panel.csv', ['desde' => $desde->toDateString(), 'hasta' => $hasta->toDateString()]) }}" class="btn btn-light">⬇ Mis ingresos (Excel)</a>
+        <a href="{{ route('musico.panel.pdf', ['desde' => $desde->toDateString(), 'hasta' => $hasta->toDateString()]) }}" class="btn btn-light">⬇ Reporte PDF</a>
+    </div>
 </form>
 
 {{-- Indicadores --}}

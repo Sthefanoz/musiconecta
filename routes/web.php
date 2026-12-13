@@ -58,6 +58,8 @@ Route::middleware(['auth', 'rol:musico'])->prefix('musico')->name('musico.')->gr
 
     Route::middleware('perfil')->group(function () {
         Route::get('/panel', [Musico\PanelController::class, 'index'])->name('panel');
+        Route::get('/panel/exportar/csv', [Musico\PanelController::class, 'csv'])->name('panel.csv');
+        Route::get('/panel/exportar/pdf', [Musico\PanelController::class, 'pdf'])->name('panel.pdf');
         Route::get('/locales', [Musico\LocalesController::class, 'index'])->name('locales');
 
         Route::get('/servicios', [Musico\ServicioController::class, 'index'])->name('servicios.index');
@@ -120,6 +122,9 @@ Route::middleware(['auth', 'rol:admin'])->prefix('admin')->name('admin.')->group
     Route::post('/catalogos/{catalogo}', [Admin\CatalogoController::class, 'store'])->name('catalogos.store');
     Route::put('/catalogos/{catalogo}/{id}', [Admin\CatalogoController::class, 'update'])->name('catalogos.update');
     Route::delete('/catalogos/{catalogo}/{id}', [Admin\CatalogoController::class, 'destroy'])->name('catalogos.destroy');
+    Route::get('/contrataciones', [Admin\ContratacionController::class, 'index'])->name('contrataciones.index');
+    Route::get('/contrataciones/exportar/csv', [Admin\ContratacionController::class, 'csv'])->name('contrataciones.csv');
+    Route::get('/contrataciones/exportar/pdf', [Admin\ContratacionController::class, 'pdf'])->name('contrataciones.pdf');
     Route::get('/musicos', [Admin\MusicoController::class, 'index'])->name('musicos.index');
     Route::get('/musicos/crear', [Admin\MusicoController::class, 'create'])->name('musicos.create');
     Route::post('/musicos', [Admin\MusicoController::class, 'store'])->name('musicos.store');
