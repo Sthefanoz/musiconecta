@@ -188,7 +188,7 @@ database/              Migraciones y seeders
 
 ![Diagrama entidad-relación](docs/diagrama-base-de-datos.png)
 
-_Diagrama completo (23 tablas, columnas, PK/FK y relaciones): [`docs/diagrama-base-de-datos.png`](docs/diagrama-base-de-datos.png) · versión vectorial [`.svg`](docs/diagrama-base-de-datos.svg)._
+_Diagrama completo (24 tablas, columnas, PK/FK y relaciones): [`docs/diagrama-base-de-datos.png`](docs/diagrama-base-de-datos.png) · versión vectorial [`.svg`](docs/diagrama-base-de-datos.svg)._
 
 `users` · `musicos` (con `cedula` única) · `musico_genero` · `bandas` · `banda_musico` (instrumento, porcentaje) · `canciones` · `repertorio` · `servicios` · `contrataciones` · `contratacion_cancion` · `repartos` · `pagos` · `resenas` · `bloqueos_agenda` · `solicitudes_perdidas` (demanda no atendida: servicio, cliente, fecha, monto y qué ocupaba la agenda) · `locales` (→ ciudad y → cuenta del dueño `user_id`; las contrataciones tienen `local_id` opcional) · `propuestas_local` (músico → local: servicio, fecha, hora, horas, mensaje, estado y la contratación creada al aceptar) · catálogos `generos`, `provincias`, `ciudades` (→ provincia), `tipos_servicio`, `tipos_evento`.
 
