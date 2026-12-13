@@ -44,6 +44,7 @@ class PanelController extends Controller
             'proyeccion' => $r->proyeccion(),
             'demanda' => $r->demandaNoAtendida(),
             'formaciones' => $r->formaciones(),
+            'dias' => $r->ingresosPorDiaSemana(),
         ]);
     }
 }

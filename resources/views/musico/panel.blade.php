@@ -95,6 +95,7 @@
     <a href="#proyeccion" class="tab">Proyección</a>
     <a href="#demanda" class="tab">Demanda perdida</a>
     <a href="#formaciones" class="tab">Formaciones</a>
+    <a href="#dias" class="tab">Día de la semana</a>
 </nav>
 
 <form method="GET" class="mt-6 flex flex-wrap items-end gap-4">
@@ -843,4 +844,50 @@
     </div>
     <div class="conclusion">{!! $fo['conclusion'] !!}</div>
 </section>
+{{-- 16 · Ingresos por día de la semana --}}
+@php
+    $cfgDias = [
+        'type' => 'bar',
+        'data' => [
+            'labels' => $dias['dias']->pluck('dia')->all(),
+            'datasets' => [
+                ['label' => 'Tú (% de tus ingresos)', 'data' => $dias['dias']->map(fn ($d) => round($d['participacion'], 1))->all(),
+                    'backgroundColor' => $dias['dias']->map(fn ($d) => $d['fin_de_semana'] ? '#5b4fd8' : '#a5a0ec')->all()],
+                ['label' => 'Tu género en tu ciudad (%)', 'data' => $dias['dias']->map(fn ($d) => round($d['mercado'], 1))->all(),
+                    'backgroundColor' => '#cbd5e1'],
+            ],
+        ],
+        'options' => ['scales' => ['y' => ['beginAtZero' => true]]],
+    ];
+@endphp
+<section id="dias" class="card mt-6 scroll-mt-6">
+    <h2 class="text-xl font-bold">16 · Ingresos por día de la semana</h2>
+    <p class="subtitulo">Qué días te dejan más dinero y cómo se reparte tu trabajo en la semana frente a los músicos de {{ $musico->generoPrincipal->nombre }} en {{ $musico->ciudad->nombre }}. Part. = ingreso del día ÷ ingreso total × 100.</p>
+
+    @if ($dias['total'] > 0)
+        <div class="mt-4 h-72"><canvas data-chart="{{ json_encode($cfgDias) }}"></canvas></div>
+    @endif
+
+    <div class="mt-4 overflow-x-auto">
+        <table class="tabla">
+            <thead><tr><th>Día</th><th class="text-right">Contrataciones</th><th class="text-right">Ingresos</th><th class="text-right">Promedio</th><th class="text-right">Por hora</th><th class="text-right">Part.</th><th class="text-right">Part. mercado</th></tr></thead>
+            <tbody>
+            @foreach ($dias['dias'] as $d)
+                <tr @class(['bg-indigo-50/50' => $d['fin_de_semana']])>
+                    <td class="font-medium">{{ $d['dia'] }}</td>
+                    <td class="text-right">{{ $d['cantidad'] }}</td>
+                    <td class="text-right">{{ dinero($d['ingreso']) }}</td>
+                    <td class="text-right">{{ $d['cantidad'] ? dinero($d['promedio']) : '—' }}</td>
+                    <td class="text-right">{{ $d['cantidad'] ? dinero($d['por_hora']) : '—' }}</td>
+                    <td class="text-right">{{ pct($d['participacion'], 0) }}</td>
+                    <td class="text-right text-slate-500">{{ pct($d['mercado'], 0) }}</td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+    <p class="mt-2 text-xs text-slate-400">Sombreado: fin de semana (viernes a domingo).</p>
+    <div class="conclusion">{!! $dias['conclusion'] !!}</div>
+</section>
+
 @endsection

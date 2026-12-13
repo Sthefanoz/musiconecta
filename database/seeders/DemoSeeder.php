@@ -346,6 +346,27 @@ class DemoSeeder extends Seeder
 
     /* ======================= helpers ======================= */
 
+    /** Instrumentos de ejemplo según el género principal del músico. */
+    private function instrumentos(Musico $musico, string $genero, int $anios): void
+    {
+        $porGenero = [
+            'Música andina' => ['Charango', 'Quena', 'Zampoña'], 'Sanjuanito' => ['Guitarra', 'Charango', 'Bombo'],
+            'Pasillo' => ['Requinto', 'Guitarra', 'Voz'], 'Bolero' => ['Requinto', 'Guitarra', 'Voz'],
+            'Balada' => ['Voz', 'Piano', 'Guitarra'], 'Salsa' => ['Percusión', 'Trompeta', 'Piano'],
+            'Rock en español' => ['Guitarra', 'Bajo', 'Batería'], 'Pop' => ['Voz', 'Teclado', 'Guitarra'],
+            'Jazz' => ['Saxofón', 'Piano', 'Bajo'], 'Mariachi' => ['Trompeta', 'Violín', 'Voz'],
+            'Cumbia' => ['Acordeón', 'Percusión', 'Teclado'], 'Música clásica' => ['Violín', 'Piano', 'Voz'],
+        ];
+        $niveles = ['avanzado', 'intermedio', 'basico'];
+        foreach (array_slice($porGenero[$genero] ?? ['Guitarra', 'Voz'], 0, mt_rand(1, 3)) as $i => $nombre) {
+            $musico->instrumentos()->create([
+                'nombre' => $nombre,
+                'nivel' => $niveles[min($i, 2)],
+                'anios' => max(1, $anios - $i * mt_rand(1, 4)),
+            ]);
+        }
+    }
+
     private function musico(string $nombre, ?string $email, string $genero, string $ciudad, int $anios, bool $verificado, array $otrosGeneros, ?string $bio = null): Musico
     {
         $user = User::create([
@@ -367,6 +388,7 @@ class DemoSeeder extends Seeder
             'verificado' => $verificado,
         ]);
         $musico->generos()->sync(array_unique(array_map(fn ($g) => $this->generos[$g], [$genero, ...$otrosGeneros])));
+        $this->instrumentos($musico, $genero, $anios);
 
         return $musico;
     }

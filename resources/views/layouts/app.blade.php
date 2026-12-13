@@ -44,6 +44,7 @@
                                 <a class="block px-4 py-2 hover:bg-slate-50" href="{{ route('musico.perfil.edit') }}">Datos del perfil</a>
                                 <a class="block px-4 py-2 hover:bg-slate-50" href="{{ route('musico.servicios.index') }}">Servicios</a>
                                 <a class="block px-4 py-2 hover:bg-slate-50" href="{{ route('musico.repertorio.index') }}">Repertorio</a>
+                                <a class="block px-4 py-2 hover:bg-slate-50" href="{{ route('musico.instrumentos.index') }}">Instrumentos</a>
                                 <a class="block px-4 py-2 hover:bg-slate-50" href="{{ route('musico.bandas.index') }}">Bandas</a>
                                 <a class="block px-4 py-2 hover:bg-slate-50" href="{{ route('musicos.show', $user->musico) }}">Ver perfil público</a>
                             </div>

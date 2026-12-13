@@ -369,4 +369,37 @@ class ComparativasTest extends TestCase
         $this->assertSame('mediodia', ReporteLocalesService::franja('15:59'));
         $this->assertSame('tarde_noche', ReporteLocalesService::franja('21:00'));
     }
+
+    public function test_ingresos_por_dia_de_la_semana(): void
+    {
+        $yo = $this->musico('Yo');
+        $par = $this->musico('Par');                       // mismo género y ciudad → es su mercado
+        $otro = $this->musico('Otro', 'Salsa');            // otro género → no cuenta
+        $s = $this->serenata($yo, 100);                    // neto 95 por contratación
+
+        $this->contratacion($s, '2026-10-03');             // sábado
+        $this->contratacion($s, '2026-10-10');             // sábado
+        $this->contratacion($s, '2026-10-06');             // martes
+        $this->contratacion($this->serenata($par, 100), '2026-10-07');   // miércoles
+        $this->contratacion($this->serenata($par, 100), '2026-10-14');   // miércoles
+        $this->contratacion($this->serenata($otro, 100), '2026-10-05');  // lunes (otro género)
+
+        $r = $this->reporte($yo)->ingresosPorDiaSemana();
+        $dias = $r['dias']->keyBy('dia');
+
+        $this->assertCount(7, $r['dias']);
+        $this->assertEqualsWithDelta(285, $r['total'], 0.01);
+        $this->assertSame(2, $dias['Sábado']['cantidad']);
+        $this->assertEqualsWithDelta(190, $dias['Sábado']['ingreso'], 0.01);
+        $this->assertEqualsWithDelta(95, $dias['Sábado']['promedio'], 0.01);
+        $this->assertEqualsWithDelta(95, $dias['Sábado']['por_hora'], 0.01);
+        $this->assertEqualsWithDelta(200 / 3, $dias['Sábado']['participacion'], 0.01);
+        $this->assertSame(0, $dias['Lunes']['cantidad']);
+        $this->assertEqualsWithDelta(100, $dias['Miércoles']['mercado'], 0.01);  // el par trabaja solo miércoles
+        $this->assertEqualsWithDelta(0, $dias['Lunes']['mercado'], 0.01);        // el de salsa no cuenta
+        $this->assertTrue($dias['Viernes']['fin_de_semana']);
+        $this->assertFalse($dias['Jueves']['fin_de_semana']);
+        $this->assertStringContainsString('<b>sábado</b>', $r['conclusion']);
+        $this->assertStringContainsString('<b>miércoles</b>', $r['conclusion']);   // oportunidad
+    }
 }

@@ -28,6 +28,8 @@ class ReporteMusicoService
 
     private ?Collection $filas = null;
 
+    public const DIAS = [1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'];
+
     public function para(Musico $musico, Carbon $desde, Carbon $hasta): static
     {
         $clon = clone $this;
@@ -1340,6 +1342,82 @@ class ReporteMusicoService
             'por_formacion' => $porFormacion, 'matriz' => $matriz, 'mejor_por_evento' => $mejorPorEvento,
             'modelo' => $modelo, 'mias' => $mias, 'total' => $filas->count(), 'conclusion' => $conclusion,
         ];
+    }
+
+    /**
+     * (16) Ingresos por día de la semana, por día d (1 = lunes … 7 = domingo):
+     *   n_d = contrataciones, I_d = Σ parte neta, P_d = I_d / n_d, H_d = I_d / Σ horas,
+     *   Part_d = I_d / I_total × 100.
+     *   Mercado: Part_d de los músicos de su mismo género principal y ciudad (sin él),
+     *   para comparar en qué días se concentra su trabajo frente al de su grupo.
+     */
+    public function ingresosPorDiaSemana(): array
+    {
+        $nombres = self::DIAS;
+        $filas = $this->filas();
+        $total = $filas->sum('monto_neto');
+        $grupos = $filas->groupBy(fn ($f) => Carbon::parse($f->fecha_evento)->dayOfWeekIso);
+
+        // Mercado: mismo género principal y ciudad, sin contar al músico.
+        $paresIds = Musico::where('genero_principal_id', $this->musico->genero_principal_id)
+            ->where('ciudad_id', $this->musico->ciudad_id)
+            ->where('id', '!=', $this->musico->id)
+            ->pluck('id');
+        $mercadoFilas = $this->consultaBase()->whereIn('r.musico_id', $paresIds)->get(['c.fecha_evento', 'r.monto_neto']);
+        $mercadoTotal = (float) $mercadoFilas->sum('monto_neto');
+        $mercado = $mercadoFilas->groupBy(fn ($f) => Carbon::parse($f->fecha_evento)->dayOfWeekIso)
+            ->map(fn ($g) => (float) $g->sum('monto_neto'));
+
+        $dias = collect($nombres)->map(function ($nombre, $num) use ($grupos, $total, $mercado, $mercadoTotal) {
+            /** @var Collection $g */
+            $g = $grupos->get($num, collect());
+            $ingreso = (float) $g->sum('monto_neto');
+            $horas = (float) $g->sum('horas');
+
+            return [
+                'num' => $num,
+                'dia' => $nombre,
+                'cantidad' => $g->count(),
+                'ingreso' => $ingreso,
+                'promedio' => $g->count() ? $ingreso / $g->count() : 0.0,
+                'por_hora' => $horas > 0 ? $ingreso / $horas : 0.0,
+                'participacion' => $total > 0 ? $ingreso / $total * 100 : 0.0,
+                'mercado' => $mercadoTotal > 0 ? ($mercado[$num] ?? 0) / $mercadoTotal * 100 : 0.0,
+                'fin_de_semana' => $num >= 5,
+            ];
+        })->values();
+
+        $conclusion = 'No hay contrataciones realizadas en el rango seleccionado.';
+        if ($total > 0) {
+            $mejor = $dias->sortByDesc('ingreso')->first();
+            $mejorHora = $dias->where('cantidad', '>', 0)->sortByDesc('por_hora')->first();
+            $finde = $dias->where('fin_de_semana', true)->sum('participacion');
+            $conclusion = 'Tu mejor día es el <b>'.mb_strtolower($mejor['dia']).'</b>: '.dinero($mejor['ingreso'])
+                .' ('.pct($mejor['participacion'], 0).' de tus ingresos). '
+                .'De viernes a domingo generas el <b>'.pct($finde, 0).'</b> de lo que ganas';
+
+            if ($mercadoTotal > 0) {
+                $findeMercado = $dias->where('fin_de_semana', true)->sum('mercado');
+                $conclusion .= ', frente al '.pct($findeMercado, 0).' de los músicos de tu género en tu ciudad';
+            }
+            $conclusion .= '. ';
+
+            if ($mejorHora['dia'] !== $mejor['dia']) {
+                $conclusion .= 'Por hora trabajada, el día que mejor paga es el <b>'.mb_strtolower($mejorHora['dia']).'</b> ('.dinero($mejorHora['por_hora']).'/h).';
+            } else {
+                $conclusion .= 'Además es el día que mejor paga por hora ('.dinero($mejorHora['por_hora']).'/h).';
+            }
+
+            // Oportunidad: el día entre semana donde el mercado trabaja más que él.
+            $hueco = $dias->where('fin_de_semana', false)->map(fn ($d) => $d + ['brecha' => $d['mercado'] - $d['participacion']])
+                ->sortByDesc('brecha')->first();
+            if ($mercadoTotal > 0 && $hueco['brecha'] >= 5) {
+                $conclusion .= ' Oportunidad: tu grupo hace el '.pct($hueco['mercado'], 0).' de su trabajo los <b>'.mb_strtolower($hueco['dia']).'</b> y tú solo el '
+                    .pct($hueco['participacion'], 0).'; ofrecer disponibilidad ese día puede sumarte contrataciones.';
+            }
+        }
+
+        return compact('dias', 'total', 'conclusion');
     }
 
     private function conclusionTocados(Collection $tocados, string $genero, string $ciudad): string

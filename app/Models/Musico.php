@@ -75,6 +75,11 @@ class Musico extends Model
         return $this->hasMany(PropuestaLocal::class);
     }
 
+    public function instrumentos(): HasMany
+    {
+        return $this->hasMany(Instrumento::class)->orderBy('nombre');
+    }
+
     public function bloqueos(): HasMany
     {
         return $this->hasMany(BloqueoAgenda::class);

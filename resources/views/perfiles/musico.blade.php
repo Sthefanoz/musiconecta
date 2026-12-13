@@ -31,6 +31,17 @@
         </div>
 
         <div class="card">
+            <h2 class="text-lg font-bold">Instrumentos</h2>
+            <div class="mt-3 flex flex-wrap gap-2">
+                @forelse ($musico->instrumentos as $i)
+                    <span class="badge {{ $i->badge() }}">{{ $i->nombre }} · {{ $i->nivelTexto() }} · {{ $i->anios }} {{ $i->anios === 1 ? 'año' : 'años' }}</span>
+                @empty
+                    <p class="text-sm text-slate-500">Sin instrumentos registrados.</p>
+                @endforelse
+            </div>
+        </div>
+
+        <div class="card">
             <h2 class="text-lg font-bold">Repertorio <span class="text-sm font-normal text-slate-400">({{ $musico->repertorio->count() }} canciones)</span></h2>
             <div class="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
                 @forelse ($musico->repertorio->sortBy('titulo') as $c)

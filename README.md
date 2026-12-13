@@ -122,6 +122,7 @@ El componente (`resources/views/partials/ubicacion.blade.php`) se reutiliza en: 
 | p | Proyección de ingresos | Próximos 3 meses: confirmado (aceptadas/confirmadas) vs. estimado = promedio mensual de 12 meses × índice del mismo mes del año anterior; cuánto falta y ≈ cuántas tocadas |
 | q | Demanda no atendida y precio dinámico | Dato nuevo `solicitudes_perdidas` (el cliente intenta contratar en una fecha ocupada o pulsa *Registrar mi interés*). Ingreso perdido, saturación por día = perdidos ÷ (realizadas + perdidos), costo de oportunidad (pedidos mejor pagados que lo que ocupaba la agenda) y **precio dinámico**: ajuste = 1 + saturación × 0,6 (máx. +30 %, con ≥ 10 pedidos) o −10 % en días flojos; próximas fechas calientes libres |
 | r | ¿Qué formación rinde más? | Solista / dúo / trío / cuarteto en la ciudad: precio por hora del conjunto e **ingreso por integrante por hora** (neto ÷ horas ÷ integrantes), público, calificación y matriz evento × formación (celdas con ≥ 3 contrataciones). **Regresión log-lineal** ln(precio/h) = a + b·integrantes (mínimos cuadrados, con R²): cuánto sube el precio con cada integrante extra. Compara lo que el músico recibe por hora en cada una de sus formaciones con el mercado |
+| s | Ingresos por día de la semana | Por día d (lunes … domingo): contrataciones n_d, ingreso I_d = Σ parte neta, promedio P_d = I_d ÷ n_d, **ingreso por hora** H_d = I_d ÷ Σ horas y participación Part_d = I_d ÷ I_total × 100. Se compara su Part_d con la de los músicos de **su género y ciudad**: cuánto de su trabajo cae de viernes a domingo frente a su grupo y el día entre semana donde el grupo trabaja ≥ 5 puntos más que él (**oportunidad**) |
 
 Cada comparativa termina con una **conclusión en lenguaje natural**.
 
@@ -140,6 +141,10 @@ La relación funciona **en los dos sentidos**:
 | **El local** contrata a un músico | Desde la búsqueda o el perfil del músico, botón **Contratar para mi local**. | Es el flujo de contratación normal, pero el servidor **fija el local, la ciudad y la dirección** del dueño aunque el formulario envíe otros valores. |
 
 Las tocadas en el local entran al Core como cualquier contratación (`local_id`, asistencia y aforo), así que alimentan "Dónde tocar" y "Éxito de las tocadas". Código: `app/Services/PropuestaLocalService.php`, `app/Http/Controllers/Local/*`, `Musico\PropuestaController` y la tabla `propuestas_local`.
+
+## Módulo: mis instrumentos
+
+Cada músico registra en **Mi perfil ▸ Instrumentos** (`/musico/instrumentos`) los instrumentos que toca, su nivel (básico, intermedio o avanzado) y los años que lleva tocándolos; se muestran en su **perfil público**. El servidor valida el nombre (normalizado, único **por músico**), que el nivel sea uno de los permitidos y los años entre 0 y 80; solo el dueño puede eliminar un instrumento (403 para los demás). Código: migración `create_instrumentos_table`, modelo `Instrumento` (relación `Musico::instrumentos()`), `Musico\InstrumentoController` y la vista `musico/instrumentos.blade.php`.
 
 ## Notificaciones
 
@@ -189,4 +194,4 @@ Reglas de negocio: comisión 5 %, anticipo 30 % (`config/musiconecta.php`); fluj
 php artisan test
 ```
 
-50 pruebas / 406 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (10 dígitos, duplicada, sin JS), Provincia → Ciudad, CRUD del admin, propuestas músico ↔ local (aceptar, rechazar, retirar, permisos y agenda), notificaciones de cada paso y recorrido de todas las pantallas por rol.
+55 pruebas / 450 aserciones: reparto de banda, disponibilidad, transiciones, fórmulas del Core, percentil, cédula (10 dígitos, duplicada, sin JS), Provincia → Ciudad, CRUD del admin, propuestas músico ↔ local (aceptar, rechazar, retirar, permisos y agenda), notificaciones de cada paso, módulo de instrumentos (validación, duplicados, permisos), ingresos por día de la semana y recorrido de todas las pantallas por rol.

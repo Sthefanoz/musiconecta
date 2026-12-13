@@ -14,7 +14,7 @@ class PerfilPublicoController extends Controller
 {
     public function musico(Musico $musico): View
     {
-        $musico->load(['ciudad', 'generoPrincipal', 'generos', 'bandas.ciudad', 'repertorio.genero', 'user']);
+        $musico->load(['ciudad', 'generoPrincipal', 'generos', 'bandas.ciudad', 'repertorio.genero', 'user', 'instrumentos']);
 
         $realizadas = $musico->contrataciones()->where('estado', EstadoContratacion::Realizada->value);
         $resenas = Resena::whereIn('contratacion_id', (clone $realizadas)->select('contrataciones.id'))

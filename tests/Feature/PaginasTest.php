@@ -36,9 +36,11 @@ class PaginasTest extends TestCase
         $this->actingAs($andres);
         foreach (['/musico/locales', '/musico/locales?ciudad_id='.\App\Models\Ciudad::where('nombre', 'Guayaquil')->value('id'), '/musico/panel','/musico/panel?desde=2026-01-01&hasta=2026-06-30', '/musico/perfil', '/musico/servicios', '/musico/servicios/crear',
             "/musico/servicios/{$servicio->id}/editar", '/musico/repertorio', '/musico/bandas', '/musico/bandas/crear', "/musico/bandas/{$banda->id}",
-            '/musico/agenda', '/musico/solicitudes', '/musico/solicitudes?filtro=pendientes', "/contrataciones/{$contratacion->id}"] as $url) {
+            '/musico/agenda', '/musico/instrumentos', '/musico/solicitudes', '/musico/solicitudes?filtro=pendientes', "/contrataciones/{$contratacion->id}"] as $url) {
             $this->get($url)->assertOk();
         }
+        $this->get('/musico/panel')->assertSee('16 · Ingresos por día de la semana')->assertSee('Part. mercado');
+        $this->get('/musico/instrumentos')->assertSee('Mis instrumentos');
         $this->get('/admin')->assertForbidden();
         $this->get('/mis-contrataciones')->assertForbidden();
 

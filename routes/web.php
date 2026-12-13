@@ -82,6 +82,10 @@ Route::middleware(['auth', 'rol:musico'])->prefix('musico')->name('musico.')->gr
         Route::post('/bandas/{banda}/repertorio', [Musico\BandaController::class, 'agregarCancion'])->name('bandas.repertorio.store');
         Route::delete('/bandas/{banda}/repertorio/{cancion}', [Musico\BandaController::class, 'quitarCancion'])->name('bandas.repertorio.destroy');
 
+        Route::get('/instrumentos', [Musico\InstrumentoController::class, 'index'])->name('instrumentos.index');
+        Route::post('/instrumentos', [Musico\InstrumentoController::class, 'store'])->name('instrumentos.store');
+        Route::delete('/instrumentos/{instrumento}', [Musico\InstrumentoController::class, 'destroy'])->name('instrumentos.destroy');
+
         Route::get('/agenda', [Musico\AgendaController::class, 'index'])->name('agenda.index');
         Route::post('/agenda', [Musico\AgendaController::class, 'store'])->name('agenda.store');
         Route::delete('/agenda/{bloqueo}', [Musico\AgendaController::class, 'destroy'])->name('agenda.destroy');
